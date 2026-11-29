@@ -6,6 +6,7 @@ package io.github.tianli0.coui17.patterns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,31 +21,41 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.ExpandArrow
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.Switch
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.utils.COUIIndication
 
 /**
  * Accessibility state words (expanded, collapsed) of collapsible rows. [COUI17Theme] provides them
@@ -102,11 +113,16 @@ fun CollapsibleRow(
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val labels = LocalExpandStateLabels.current
+    val scheme = COUITheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val indication = remember(scheme.onSurface, scheme.primary) {
+        COUIIndication(color = scheme.onSurface, focusOutline = scheme.primary, shape = RectangleShape)
+    }
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 44.dp)
-            .clickable(role = Role.Button, onClickLabel = toggleLabel, onClick = onToggle)
+            .clickable(interactionSource = interaction, indication = indication, role = Role.Button, onClickLabel = toggleLabel, onClick = onToggle)
             .semantics { stateDescription = if (expanded) labels.first else labels.second }
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -129,10 +145,13 @@ fun CollapsibleRow(
 }
 
 /**
- * A header capsule: 30dp high, 13sp medium. A state capsule ([dot] given) carries its state's
- * colour as a soft tint with a coloured dot; an action capsule ([onClick]) has an accent icon.
- * Floating over content ([backdrop] non-null) it is frosted glass, see [glassSurface]; otherwise it
- * sits on the card colour.
+ * A COUI17 header capsule: 32dp high (matching COUI-Kit `ChipTab` / `GlassChipDefaults.Height`),
+ * opaque elevated surface with a crisp hairline rim and soft elevation shadow when floating over
+ * scrolling content ([backdrop] non-null), so labels remain legible over any background.
+ *
+ * A state capsule ([dot] given) blends a soft semantic tint over the solid card fill with a
+ * matching subtle border; an action capsule ([onClick]) carries an accent icon and COUI press
+ * feedback.
  */
 @Composable
 fun InfoChip(
@@ -142,7 +161,7 @@ fun InfoChip(
     color: Color = COUITheme.colorScheme.onSurfaceSecondary,
     icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
-    /** Non-null for a chip floating over content (the colour itself is not used: the chip is glass). */
+    /** Non-null when the chip floats over scrolling content (adds crisp elevation shadow & rim). */
     backdrop: Color? = null,
     /** Colour of an action capsule's icon. */
     accent: Color = COUITheme.colorScheme.primary,
@@ -153,39 +172,73 @@ fun InfoChip(
     leading: (@Composable () -> Unit)? = null,
 ) {
     val scheme = COUITheme.colorScheme
-    val tint = dot?.copy(alpha = 0.16f)
-    val label = if (dot != null || onClick != null) scheme.onSurface else color
+    val dark = scheme.background.luminance() < 0.5f
+    val label = if (dot != null || onClick != null) scheme.onSurface else scheme.onSurface.copy(alpha = 0.80f)
     val shape = RoundedCornerShape(50)
-    // A floating chip lies on its page's header material, which already blurs what scrolls beneath:
-    // a second blur per chip only cost frames. It is a translucent card fill (plus the state tint).
-    val surface = if (backdrop != null) {
-        // The card colour is itself translucent in the dark theme (10 % white): composite it on the
-        // page first, then make that translucent. Replacing its alpha turned the chips light grey.
-        val card = scheme.surfaceContainer.compositeOver(pageContainerColor().compositeOver(scheme.background))
-        Modifier.clip(shape).background(card.copy(alpha = FLOATING_CHIP_ALPHA)).then(if (tint != null) Modifier.background(tint) else Modifier)
+    // Solid elevated card colour: opaque so scrolling text / code blocks never bleed through and
+    // muddy the capsule. In dark mode, lift slightly above surfaceContainer for crisp contrast.
+    val solidCard = if (dark) {
+        Color(0xFF2B2B2E)
     } else {
-        Modifier.clip(shape).background(tint ?: scheme.surfaceContainer)
+        scheme.surfaceContainer.compositeOver(pageContainerColor().compositeOver(scheme.background))
+    }
+    val fill = if (dot != null) {
+        dot.copy(alpha = if (dark) 0.22f else 0.13f).compositeOver(solidCard)
+    } else {
+        solidCard
+    }
+    val borderColor = when {
+        dot != null -> dot.copy(alpha = if (dark) 0.36f else 0.24f)
+        dark -> Color.White.copy(alpha = 0.14f)
+        else -> Color.Black.copy(alpha = 0.08f)
+    }
+    val shadowModifier = if (backdrop != null) {
+        val shadow = remember(dark) {
+            Shadow(
+                radius = 6.dp,
+                color = Color.Black,
+                offset = DpOffset(0.dp, 2.dp),
+                alpha = if (dark) 0.28f else 0.06f,
+            )
+        }
+        Modifier.dropShadow(shape, shadow)
+    } else {
+        Modifier
+    }
+    val interaction = remember { MutableInteractionSource() }
+    val indication = remember(scheme.onSurface, scheme.primary, shape) {
+        COUIIndication(color = scheme.onSurface, focusOutline = scheme.primary, shape = shape)
     }
     Row(
         modifier
-            .heightIn(min = 30.dp)
-            .then(surface)
-            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = 11.dp),
+            .heightIn(min = 32.dp)
+            .then(shadowModifier)
+            .clip(shape)
+            .background(fill)
+            .border(0.5.dp, borderColor, shape)
+            .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = indication, role = Role.Button, onClick = onClick) else Modifier)
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leading != null) {
             leading()
-            Spacer(Modifier.size(5.dp))
+            Spacer(Modifier.size(6.dp))
         } else if (dot != null) {
             StatusDot(dot, size = 7.dp)
             Spacer(Modifier.size(6.dp))
         }
         if (leading == null && icon != null) {
             Icon(icon, contentDescription = null, tint = if (onClick != null) accent else label, modifier = Modifier.size(15.dp))
-            Spacer(Modifier.size(5.dp))
+            Spacer(Modifier.size(6.dp))
         }
-        Text(text, style = COUITheme.textStyles.footnote1, fontWeight = FontWeight.Medium, color = label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            text,
+            style = COUITheme.textStyles.footnote1,
+            fontWeight = FontWeight.Medium,
+            color = label,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -282,5 +335,47 @@ fun StepButtons(
     }
 }
 
-/** Opacity of a header chip over the page header material (see [InfoChip]). */
-private const val FLOATING_CHIP_ALPHA = 0.72f
+/**
+ * A switch row whose toggle is asynchronous (e.g. asks for confirmation or runs a remote command):
+ * while [loading] is true, the switch thumb shows COUI's spinning loading indicator and the row
+ * ignores taps without greying out unrelated rows (COUI-Kit `Switch` loading spec).
+ */
+@Composable
+fun AsyncSwitchRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    title: String,
+    modifier: Modifier = Modifier,
+    summary: String? = null,
+    enabled: Boolean = true,
+    loading: Boolean = false,
+    loadingDescription: String? = null,
+    cardListPosition: CardListPosition = CardListPosition.None,
+) {
+    val interactive = enabled && !loading
+    val liveSemantics = if (loading && !loadingDescription.isNullOrBlank()) {
+        Modifier.semantics {
+            liveRegion = LiveRegionMode.Polite
+            stateDescription = loadingDescription
+        }
+    } else {
+        Modifier
+    }
+    BasicComponent(
+        modifier = modifier.then(liveSemantics),
+        title = title,
+        summary = summary,
+        cardListPosition = cardListPosition,
+        enabled = enabled,
+        role = Role.Switch,
+        onClick = { if (interactive) onCheckedChange(!checked) },
+        endActions = {
+            Switch(
+                checked = checked,
+                onCheckedChange = if (interactive) onCheckedChange else null,
+                enabled = enabled,
+                isLoading = loading,
+            )
+        },
+    )
+}

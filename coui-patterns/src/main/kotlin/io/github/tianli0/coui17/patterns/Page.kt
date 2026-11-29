@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +36,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -100,6 +102,15 @@ val LocalPageTopInset = compositionLocalOf { 0.dp }
 
 /** The current page's collapsing-title scroll behavior (null outside a [Page]). */
 val LocalPageScrollBehavior = compositionLocalOf<ScrollBehavior?> { null }
+
+/**
+ * Applies [imePadding] only while this host window holds input focus (COUI-Kit `InputDialog` host
+ * rule): prevents a background page from shrinking and flashing its window background when a
+ * [FormDialog] or [PanelSheet] opens the soft keyboard in its own window.
+ */
+@Composable
+fun Modifier.focusedImePadding(): Modifier =
+    if (LocalWindowInfo.current.isWindowFocused) this.imePadding() else this
 
 /** ColorOS 17 page background (group cards use `surfaceContainer` on top of it). */
 @Composable

@@ -7,6 +7,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.layout.DialogDefaults
 import io.github.suqi8.coui.kmp.input.couiLongPressSelection
 import io.github.suqi8.coui.kmp.input.couiLongPressSelectionItem
@@ -250,13 +254,19 @@ data class ChoiceEntry<T>(
     val text: String,
     val summary: String? = null,
     val enabled: Boolean = true,
+    val icon: ImageVector? = null,
 )
 
 /**
- * The centred COUI17 single-choice dialog: the title stays put, an optional [message] and the
- * options scroll together under it, and cancel stays at the bottom (COUI's single-choice alert:
- * `setSingleChoiceItems` with the tail mark of `COUIMarkPreference`). Tapping an option selects it
- * and closes the dialog, as the native one does; the current one carries the mark.
+ * The COUI17 single-choice dialog (bottom-anchored on phones, centred on wide windows): the title
+ * stays put, an optional [message] and the options scroll together under it, and the action bar
+ * stays at the bottom (COUI's single-choice alert: `setSingleChoiceItems` with the tail mark of
+ * `COUIMarkPreference`).
+ *
+ * When [confirmText] is null (default), tapping an option selects it and closes the dialog, as the
+ * native one does. When [confirmText] is provided, tapping updates a local draft and [onSelect] is
+ * committed only when the confirm button is tapped (matching COUI-Kit's `SingleChoiceDialog`
+ * draft-confirm mode).
  *
  * For a choice that belongs on the page (a setting with a few values) list
  * `RadioButtonPreference` rows in a [GroupCard] instead; this is for a choice asked in passing.
@@ -272,8 +282,14 @@ fun <T> ChoiceDialog(
     modifier: Modifier = Modifier,
     message: String? = null,
     cancelText: String = stringResource(R.string.coui17_action_cancel),
+    confirmText: String? = null,
 ) {
     require(entries.map { it.value }.toSet().size == entries.size) { "ChoiceDialog entries need unique values" }
+    var draft by remember { mutableStateOf(selected) }
+    LaunchedEffect(show, selected) {
+        if (show) draft = selected
+    }
+    val activeSelection = if (confirmText != null) draft else selected
     WindowDialog(show = show, modifier = modifier, title = title, onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth()) {
             val selection = rememberCOUILongPressSelectionState()
@@ -301,15 +317,29 @@ fun <T> ChoiceDialog(
                         val key = remember(entry.value) { Any() }
                         val choose = {
                             if (show && entry.enabled) {
-                                onSelect(entry.value)
-                                onDismiss()
+                                if (confirmText != null) {
+                                    draft = entry.value
+                                } else {
+                                    onSelect(entry.value)
+                                    onDismiss()
+                                }
                             }
                         }
                         RadioButtonPreference(
                             title = entry.text,
                             summary = entry.summary,
-                            selected = selection.previewKey?.let { it === key } ?: (entry.value == selected),
+                            selected = selection.previewKey?.let { it === key } ?: (entry.value == activeSelection),
                             enabled = entry.enabled,
+                            startAction = entry.icon?.let { vec ->
+                                {
+                                    Icon(
+                                        imageVector = vec,
+                                        contentDescription = null,
+                                        tint = if (entry.enabled) COUITheme.colorScheme.onSurface else COUITheme.colorScheme.disabledOnSecondaryVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            },
                             insideMargin = PaddingValues(horizontal = DialogContentGutter, vertical = 14.dp),
                             onClick = choose,
                             modifier = Modifier.testTag("choice-$index")
@@ -318,7 +348,19 @@ fun <T> ChoiceDialog(
                     }
                 }
             }
-            DialogButtonBar(negative = DialogButtonBarAction(text = cancelText, onClick = onDismiss), positive = null)
+            DialogButtonBar(
+                negative = DialogButtonBarAction(text = cancelText, onClick = onDismiss),
+                positive = confirmText?.let { label ->
+                    DialogButtonBarAction(
+                        text = label,
+                        enabled = draft != null,
+                        onClick = {
+                            draft?.let(onSelect)
+                            onDismiss()
+                        },
+                    )
+                },
+            )
         }
     }
 }

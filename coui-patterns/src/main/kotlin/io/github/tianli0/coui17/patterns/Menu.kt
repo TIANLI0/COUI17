@@ -22,20 +22,27 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
-import io.github.suqi8.coui.kmp.basic.DropdownImpl
-import io.github.suqi8.coui.kmp.basic.LocalDropdownCheckIcon
 import androidx.compose.ui.graphics.vector.ImageVector
+import io.github.suqi8.coui.kmp.basic.DropdownDefaults
+import io.github.suqi8.coui.kmp.basic.DropdownHeaderItem
+import io.github.suqi8.coui.kmp.basic.DropdownImpl
 import io.github.suqi8.coui.kmp.basic.DropdownItem
+import io.github.suqi8.coui.kmp.basic.Icon
 import io.github.suqi8.coui.kmp.basic.ListPopupColumn
+import io.github.suqi8.coui.kmp.basic.LocalDropdownCheckIcon
 import io.github.suqi8.coui.kmp.basic.PreciseClickState
 import io.github.suqi8.coui.kmp.blur.isBlurEnabled
+import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.window.WindowListPopup
 
 /**
  * One row of a [GlassMenu]. [selected] shows the check mark; [danger] paints the label red.
- * [trailingIcon] replaces the check at the row's end and shows whenever it is set, e.g. the ↑ / ↓
- * that ColorOS Files puts on the active sort key instead of a check.
+ * [icon] adds an optional leading glyph; [dividerBefore] starts a new COUI divider group before
+ * this entry (matching COUI-Kit's `CouiMenuItem.dividerBefore`); [trailingIcon] replaces the check
+ * at the row's end and shows whenever it is set, e.g. the ↑ / ↓ that ColorOS Files puts on the
+ * active sort key instead of a check.
  */
 data class MenuEntry(
     val text: String,
@@ -43,13 +50,15 @@ data class MenuEntry(
     val danger: Boolean = false,
     val enabled: Boolean = true,
     val trailingIcon: ImageVector? = null,
+    val icon: ImageVector? = null,
+    val dividerBefore: Boolean = false,
     val onClick: () -> Unit,
 )
 
 /**
- * A ColorOS 17 dropdown menu: a coui list popup whose rows form ONE group, so the list has no
- * divider bars between rows, on frosted glass. Place it inside the anchor's `Box`, next to the key
- * that opens it.
+ * A ColorOS 17 dropdown menu: a coui list popup whose rows form contiguous groups (with COUI's
+ * group divider band wherever [MenuEntry.dividerBefore] is set) on frosted glass. Place it inside
+ * the anchor's `Box`, next to the key that opens it.
  *
  * Opened by a touch on a row (a long press) instead of a key, pass [touch]: a
  * `rememberPreciseClickState()` whose `Modifier.preciseClickAnchor` sits on the row or on the list
@@ -61,17 +70,48 @@ data class MenuEntry(
  * surface until the first frame arrives or when backdrop blur is unavailable.
  */
 @Composable
-fun GlassMenu(show: Boolean, entries: List<MenuEntry>, onDismiss: () -> Unit, touch: PreciseClickState? = null) {
+fun GlassMenu(
+    show: Boolean,
+    entries: List<MenuEntry>,
+    onDismiss: () -> Unit,
+    touch: PreciseClickState? = null,
+    headerText: String? = null,
+) {
     WindowListPopup(
         show = show,
         onDismissRequest = onDismiss,
         preciseClickState = touch,
     ) {
         ListPopupColumn {
+            if (!headerText.isNullOrBlank()) {
+                DropdownHeaderItem(text = headerText, isFirst = true)
+            }
+            var groupId = 0
             entries.forEachIndexed { index, entry ->
+                if (index > 0 && entry.dividerBefore) groupId++
                 val trailing = entry.trailingIcon
-                val item = remember(entry.text, entry.enabled, entry.danger) {
-                    DropdownItem(text = entry.text, enabled = entry.enabled, alert = entry.danger)
+                val leading = entry.icon
+                val item = remember(entry.text, entry.enabled, entry.danger, leading) {
+                    DropdownItem(
+                        text = entry.text,
+                        icon = leading?.let { vec ->
+                            { mod ->
+                                val tint = when {
+                                    !entry.enabled -> COUITheme.colorScheme.disabledOnSecondaryVariant
+                                    entry.danger -> COUITheme.colorScheme.error
+                                    else -> COUITheme.colorScheme.onSurfaceContainer
+                                }
+                                Icon(
+                                    imageVector = vec,
+                                    contentDescription = null,
+                                    tint = tint,
+                                    modifier = mod.size(DropdownDefaults.IconMinSize),
+                                )
+                            }
+                        },
+                        enabled = entry.enabled,
+                        alert = entry.danger,
+                    )
                 }
                 CompositionLocalProvider(LocalDropdownCheckIcon provides trailing) {
                     DropdownImpl(
@@ -79,8 +119,8 @@ fun GlassMenu(show: Boolean, entries: List<MenuEntry>, onDismiss: () -> Unit, to
                         optionSize = entries.size,
                         isSelected = entry.selected || trailing != null,
                         index = index,
-                        // Rows of one group stay contiguous: COUI reserves a divider band only where the group changes.
-                        groupKey = MenuGroup,
+                        // Rows in the same group stay contiguous; COUI inserts a divider band only where groupKey changes.
+                        groupKey = groupId,
                         role = Role.Button,
                         onSelectedIndexChange = {
                             onDismiss()
@@ -92,8 +132,6 @@ fun GlassMenu(show: Boolean, entries: List<MenuEntry>, onDismiss: () -> Unit, to
         }
     }
 }
-
-private object MenuGroup
 
 /** The page under a popup, already blurred, and the size of the window it was captured from. */
 class PopupGlass(val image: ImageBitmap, val windowSize: IntSize)
