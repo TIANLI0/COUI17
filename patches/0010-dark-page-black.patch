@@ -1,7 +1,8 @@
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
+index 22af717..458fd73 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
-@@ -79,7 +79,7 @@ object AppBarBlurOverlayDefaults {
+@@ -96,7 +96,7 @@ object AppBarBlurOverlayDefaults {
      val ScrollAlphaThresholdDp = 30f
  
      /**
@@ -10,7 +11,7 @@ diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBar
       *
       * Measured on ColorOS 17 gentle dark surfaces (`48 / 48 / 48`, matching Android's
       * `background_material_dark` → `material_grey_850`). Callers use [containerColor] both as the
-@@ -92,8 +92,12 @@ object AppBarBlurOverlayDefaults {
+@@ -109,8 +109,12 @@ object AppBarBlurOverlayDefaults {
       * [AppBarMaterial] therefore remaps neutral dark container colours (including `#303030` and
       * `#1E1E1E`) to [Color.Black] for the gradient veil while preserving [DarkContainerColor] for
       * the blur-disabled opaque fallback.

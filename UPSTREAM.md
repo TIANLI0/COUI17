@@ -187,11 +187,14 @@ Each change is one file in `patches/`, re-applied in file-name order on every sy
   its per-pixel ramp, so the 40 % shoulder is soft. `LocalAppBarMaterialScrollDriven` (default
   `true`, unchanged) lets an app keep the material on at rest, as `AppBarBlurOverlayView` does
   unless `scrollDrivenAlphaEnabled` is set — what ColorOS Gallery's pages inflate. Radii (30 → 0,
-  speed 3), the dark ramp (0.4 → 0) and the 8dp band were already the framework's.
+  speed 3), the dark ramp (0.4 → 0) and the 8dp band were already the framework's. Since upstream
+  `0b3ddb9` the ramp's colour stops are shared with the veil over the bar's glass buttons
+  (`AppBarVeiledBackdrop`), so those buttons sample the same curve.
+
 ### 0016 — portable materials, popup density and picker feedback
 
 - App bars, bottom bars and caustic shadows default to the Compose renderer. The existing native material opt-in is available for hosts that want to use it.
-- App bar blur, its extra fade band and the toolbar's blur fraction require a working backdrop source. When blur is unavailable, the bar uses the solid fill at its measured height.
+- App bar blur, its extra fade band, the toolbar's blur fraction and the veil over the bar's glass buttons (`AppBarVeiledBackdrop`) require a working backdrop source. When blur is unavailable, the bar uses the solid fill at its measured height.
 - Popup content uses the caller's density and font scale. The explicit `rememberGalleryDensity` helper uses Android's public stable density. Picker feedback uses Android haptic and click APIs.
 - Android's global blur and battery settings are observed independently of optional ColorOS settings.
 
@@ -264,8 +267,9 @@ with the 0.2 / 0.1 springs instead of snapping. Search: the fallback edit transi
 bounce 0.25 / response 0.5 springs with the 0.5 cancel scale; icon expand starts the cancel button
 at 0.6 and fades it linearly; icon collapse response 0.5. Large buttons are at least 132dp, button
 tint and scale use the `PressParams` springs, the slider uses the 0.3 / 0.15 springs, the
-snackbar keeps 88 / 64 / 32dp from the bottom by window height, the preference arrow keeps 4dp
-from its status text, and `Pressable` waits 100ms before showing a press.
+snackbar keeps 88 / 64 / 32dp from the bottom by window height, and `Pressable` waits 100ms
+before showing a press. (The 4dp between a preference's status text and its arrow was part of this
+patch until upstream `0b3ddb9` added `ArrowPreferenceDefaults.StatusTextEndPadding`.)
 
 ### 0027 — dropdown check icon
 

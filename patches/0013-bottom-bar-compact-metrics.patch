@@ -1,7 +1,8 @@
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
+index 796c562..e49e592 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
-@@ -236,6 +236,34 @@ fun BottomFloatingNavigationBar(
+@@ -237,6 +237,34 @@ fun BottomFloatingNavigationBar(
      )
  }
  
@@ -36,7 +37,7 @@ diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Bottom
  /**
   * The capsule's content row: the ColorOS 17 menu view layout, where every item gets an exact width.
   *
-@@ -270,9 +298,10 @@ internal fun FloatingCapsuleRow(
+@@ -271,9 +299,10 @@ internal fun FloatingCapsuleRow(
      content: @Composable RowScope.() -> Unit,
  ) {
      val density = LocalDensity.current
@@ -50,7 +51,7 @@ diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Bottom
      val capsuleHeightPx = with(density) { BottomFloatingNavigationBarDefaults.BarHeight.roundToPx() }
      val reservePx = with(density) { trailingReserve.roundToPx() }
  
-@@ -879,7 +908,7 @@ fun RowScope.BottomFloatingNavigationBarItem(
+@@ -880,7 +909,7 @@ fun RowScope.BottomFloatingNavigationBarItem(
      Box(
          modifier = modifier
              .height(BottomFloatingNavigationBarDefaults.ItemHeight)

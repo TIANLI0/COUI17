@@ -43,11 +43,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -147,7 +145,7 @@ fun FullPagePullToRefresh(
 
     state.refreshThresholdPx = thresholdPx
     state.maxDragPx = windowHeightPx.takeIf { it > 0f } ?: (thresholdPx * 4f)
-    state.completeHoldDurationMillis = completeHoldDurationMillis
+    state.completeHoldDurationMillis = if (refreshTexts.complete.isBlank()) 0L else completeHoldDurationMillis
 
     LaunchedEffect(isRefreshing) {
         if (isRefreshing) {
@@ -656,14 +654,49 @@ private fun RefreshHint(
     refreshTexts: FullPagePullToRefreshTexts,
     modifier: Modifier = Modifier,
 ) {
+    val density = LocalDensity.current
+    val spinnerSizePx = with(density) { spinnerSize.toPx() }
     var hintHeightPx by remember { mutableFloatStateOf(0f) }
-    val rotation = when (state.refreshState) {
-        FullPageRefreshState.Pulling,
-        FullPageRefreshState.ThresholdReached,
-        FullPageRefreshState.Refreshing,
-        -> animateHintRotation()
+    var heldRotation by remember { mutableFloatStateOf(270f) }
 
-        else -> null
+    val hasCompleteText = refreshTexts.complete.isNotBlank()
+    val showTextSlot = refreshTexts.pulling.isNotBlank() ||
+        refreshTexts.thresholdReached.isNotBlank() ||
+        refreshTexts.refreshing.isNotBlank() ||
+        hasCompleteText
+    val spinning = state.refreshState == FullPageRefreshState.Refreshing ||
+        state.refreshState == FullPageRefreshState.RefreshComplete
+    val showCompleteTextState = hasCompleteText && state.refreshState == FullPageRefreshState.RefreshComplete
+    val completeFadeDurationMillis =
+        ((state.completeHoldDurationMillis / 2).coerceIn(0L, 400L)).toInt()
+
+    // Reuse ColorOS 17's native pull_down_loading.json cadence:
+    // stay on frame 0 and rotate with the finger while pulling; lock the angle on release and
+    // run the 76-frame Trim Paths breathing cycle continuously across Refreshing -> RefreshComplete.
+    // Drive the loop with rememberInfiniteTransition rather than a manual while(true) Animatable
+    // loop so Compose UI tests' waitForIdle() does not spin forever advancing finite frames.
+    LaunchedEffect(spinning) {
+        if (spinning) {
+            heldRotation = pullToRefreshIndicatorRotation(
+                offset = state.dragOffset,
+                begin = spinnerSizePx,
+                threshold = state.refreshThresholdPx,
+            )
+        }
+    }
+    val cycle: State<Float>? = if (spinning) {
+        val transition = rememberInfiniteTransition(label = "fullPageRefreshSpinner")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(RotatingSpinnerCycleMillis, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "fullPageRefreshSpinnerCycle",
+        )
+    } else {
+        null
     }
 
     val text = when (state.refreshState) {
@@ -696,12 +729,10 @@ private fun RefreshHint(
         contentAlignment = Alignment.BottomCenter,
     ) {
         Crossfade(
-            targetState = state.refreshState == FullPageRefreshState.RefreshComplete,
+            targetState = showCompleteTextState,
             // Half the hold, the reference proportion. A fixed 400ms fade outlives any hold shorter
             // than that, so the page starts leaving while the hint is still half transparent.
-            animationSpec = tween(
-                ((state.completeHoldDurationMillis / 2).coerceIn(0L, 400L)).toInt(),
-            ),
+            animationSpec = tween(completeFadeDurationMillis),
             modifier = Modifier.fillMaxWidth(),
             label = "fullPageRefreshHint",
         ) { complete ->
@@ -717,16 +748,29 @@ private fun RefreshHint(
                     RefreshHintSpinner(
                         size = spinnerSize,
                         color = spinnerColor,
-                        rotation = rotation?.value ?: 0f,
+                        rotation = {
+                            if (spinning) {
+                                heldRotation
+                            } else {
+                                pullToRefreshIndicatorRotation(
+                                    offset = state.dragOffset,
+                                    begin = spinnerSizePx,
+                                    threshold = state.refreshThresholdPx,
+                                )
+                            }
+                        },
+                        cycle = { cycle?.value ?: 0f },
                     )
                 }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    text = if (complete) refreshTexts.complete else text,
-                    style = textStyle.copy(color = textColor),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (showTextSlot) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        text = if (complete) refreshTexts.complete else text,
+                        style = textStyle.copy(color = textColor),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
@@ -736,33 +780,20 @@ private fun RefreshHint(
 private fun RefreshHintSpinner(
     size: Dp,
     color: Color,
-    rotation: Float,
+    rotation: () -> Float,
+    cycle: () -> Float,
 ) {
     Canvas(modifier = Modifier.size(size)) {
-        val strokeWidth = this.size.minDimension / 10f
-        drawArc(
-            color = color,
-            startAngle = -90f + rotation,
-            sweepAngle = 270f,
-            useCenter = false,
-            topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f),
-            size = Size(this.size.width - strokeWidth, this.size.height - strokeWidth),
-            style = Stroke(width = strokeWidth, cap = StrokeCap.Round),
-        )
+        // 与 PullToRefresh.kt 保持完全一致的 132 原生 pull_down_loading.json 比例与相位。
+        rotate(rotation() + 180f) {
+            drawRotatingSpinner(
+                cycle = cycle(),
+                color = color,
+                diameterPx = this.size.minDimension * FULL_PAGE_SPINNER_RING_RATIO,
+                strokeWidthPx = this.size.minDimension * FULL_PAGE_SPINNER_STROKE_RATIO,
+            )
+        }
     }
-}
-
-@Composable
-private fun animateHintRotation(): State<Float> {
-    val infiniteTransition = rememberInfiniteTransition()
-    return infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable<Float>(
-            animation = tween(1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-    )
 }
 
 /**
@@ -835,6 +866,12 @@ fun fullPagePullToRefreshColors(
 )
 
 private const val PULL_DAMPING = 0.5f
+
+/** pull_down_loading.json: 26 units at 300% group scale on an 84-unit comp. */
+private const val FULL_PAGE_SPINNER_RING_RATIO = 78f / 84f
+
+/** pull_down_loading.json: 2-unit stroke at 300% group scale on an 84-unit comp. */
+private const val FULL_PAGE_SPINNER_STROKE_RATIO = 6f / 84f
 
 /** How much of the reference 500ms-per-threshold timing the rebound to rest keeps. */
 private const val REBOUND_DURATION_SCALE = 0.3f

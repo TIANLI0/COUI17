@@ -1,4 +1,5 @@
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/ExpandArrow.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/ExpandArrow.kt
+index c198455..b147906 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/ExpandArrow.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/ExpandArrow.kt
 @@ -42,11 +42,12 @@ fun ExpandArrow(

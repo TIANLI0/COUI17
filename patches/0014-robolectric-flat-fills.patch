@@ -18,7 +18,7 @@ index 5558fa0..638f1f6 100644
  /**
   * Creates a platform-specific [RuntimeShader] from an AGSL/SkSL shader string.
 diff --git a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/kit/effect/CouiPlatformRenderEffect.android.kt b/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/kit/effect/CouiPlatformRenderEffect.android.kt
-index dca3596..bdbbac3 100644
+index 58cdbb5..c6fb2d8 100644
 --- a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/kit/effect/CouiPlatformRenderEffect.android.kt
 +++ b/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/kit/effect/CouiPlatformRenderEffect.android.kt
 @@ -22,14 +22,14 @@ import android.graphics.BlendMode as AndroidBlendMode

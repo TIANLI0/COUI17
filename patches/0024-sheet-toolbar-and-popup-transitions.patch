@@ -42,7 +42,7 @@ index 8f0a83e..54baa80 100644
 -                translationY = baseOffset * (1f - progress) + dragOffsetY.value
 +                translationY = size.height * (1f - progress) + dragOffsetY.value
              }
-
+ 
              BottomSheetContent(
 @@ -866,15 +865,15 @@ private fun BottomSheetColumn(
                  dragSnapChannel = dragSnapChannel,
@@ -67,7 +67,7 @@ index 8f0a83e..54baa80 100644
 +                    )
 +                }
              }
-
+ 
              BottomSheetScrollableBody(
 @@ -921,7 +920,7 @@ internal fun BottomSheetScrollableBody(
      content: @Composable () -> Unit,
@@ -89,7 +89,7 @@ index 8f0a83e..54baa80 100644
 @@ -1108,25 +1108,13 @@ private fun DragHandleArea(
      // row keeps the same offset from the panel edge as a handled panel.
      val stripHeight = if (showDragHandle) 24.dp else HiddenHandleStripHeight
-
+ 
 -    Box(
 +    Column(
          modifier = Modifier
@@ -186,7 +186,7 @@ index 8f0a83e..54baa80 100644
 +        toolbar()
      }
  }
-
+ 
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/ListPopupLayout.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/ListPopupLayout.kt
 index 38b3844..ef347b0 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/ListPopupLayout.kt
@@ -205,7 +205,7 @@ index 38b3844..ef347b0 100644
      var hostPositionInWindow by remember { mutableStateOf(Offset.Zero) }
 +    var frozenTouchAnchor by remember { mutableStateOf<Offset?>(null) }
 +    var needsTouchAnchor by remember(show) { mutableStateOf(show) }
-
+ 
      LaunchedEffect(show) {
          if (show) {
 @@ -158,6 +161,7 @@ internal fun ListPopupLayout(

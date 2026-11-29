@@ -1,5 +1,6 @@
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/kit/motion/CouiScaleVisibility.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/kit/motion/CouiScaleVisibility.kt
 new file mode 100644
+index 0000000..7599b00
 --- /dev/null
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/kit/motion/CouiScaleVisibility.kt
 @@ -0,0 +1,127 @@

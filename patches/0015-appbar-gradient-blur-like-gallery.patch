@@ -1,15 +1,15 @@
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
-index 97002d7..585e45c 100644
+index 458fd73..0aae73b 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
-@@ -635,11 +635,20 @@ private fun appBarBlurOverlayBrush(
-                 1f to color.copy(alpha = AppBarGlassDefaults.GradientAlpha0),
+@@ -864,11 +864,19 @@ private fun appBarBlurOverlayColorStops(
+                 1f to color.copy(alpha = baseAlpha * AppBarGlassDefaults.GradientAlpha0),
              )
          } else {
--            Brush.verticalGradient(
--                0f to color.copy(alpha = AppBarGlassDefaults.GradientAlpha2),
--                1f - AppBarGlassDefaults.GradientPos1 to color.copy(alpha = AppBarGlassDefaults.GradientAlpha1),
--                1f to color.copy(alpha = AppBarGlassDefaults.GradientAlpha0),
+-            arrayOf(
+-                0f to color.copy(alpha = baseAlpha * AppBarGlassDefaults.GradientAlpha2),
+-                1f - AppBarGlassDefaults.GradientPos1 to color.copy(alpha = baseAlpha * AppBarGlassDefaults.GradientAlpha1),
+-                1f to color.copy(alpha = baseAlpha * AppBarGlassDefaults.GradientAlpha0),
 +            // `GradientBackgroundDrawable` does not interpolate its stops linearly: it fits a
 +            // monotone cubic (Fritsch-Carlson slopes) through them and bakes the curve into a
 +            // per-pixel ramp. Sampling that curve keeps the shoulder at 40% soft instead of the
@@ -18,18 +18,17 @@ index 97002d7..585e45c 100644
 +                floatArrayOf(AppBarGlassDefaults.GradientPos0, AppBarGlassDefaults.GradientPos1, AppBarGlassDefaults.GradientPos2),
 +                floatArrayOf(AppBarGlassDefaults.GradientAlpha0, AppBarGlassDefaults.GradientAlpha1, AppBarGlassDefaults.GradientAlpha2),
              )
-+            val stops = Array(GRADIENT_SAMPLES + 1) { i ->
++            Array(GRADIENT_SAMPLES + 1) { i ->
 +                val y = i / GRADIENT_SAMPLES.toFloat()
 +                // Compose runs top -> bottom, the native ramp bottom -> top.
-+                y to color.copy(alpha = curve.alphaAt(1f - y))
++                y to color.copy(alpha = baseAlpha * curve.alphaAt(1f - y))
 +            }
-+            Brush.verticalGradient(*stops)
          }
      } else {
          val tail = 1f - mid
-@@ -664,3 +673,72 @@ private fun appBarBlurOverlayBrush(
-         }
-     }
+@@ -902,3 +910,72 @@ private fun appBarBlurOverlayBrush(
+ ): Brush = remember(color, dark, alphaMidFraction) {
+     Brush.verticalGradient(*appBarBlurOverlayColorStops(color, dark, alphaMidFraction))
  }
 +
 +/** Samples of the light ramp's monotone curve: enough that no straight segment shows. */

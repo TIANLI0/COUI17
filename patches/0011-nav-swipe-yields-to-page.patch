@@ -1,4 +1,5 @@
 diff --git a/coui-nav/src/commonMain/kotlin/io/github/suqi8/coui/kmp/nav/gesture/NavSwipeDismiss.kt b/coui-nav/src/commonMain/kotlin/io/github/suqi8/coui/kmp/nav/gesture/NavSwipeDismiss.kt
+index 1e32079..e250bc0 100644
 --- a/coui-nav/src/commonMain/kotlin/io/github/suqi8/coui/kmp/nav/gesture/NavSwipeDismiss.kt
 +++ b/coui-nav/src/commonMain/kotlin/io/github/suqi8/coui/kmp/nav/gesture/NavSwipeDismiss.kt
 @@ -43,12 +43,13 @@ import kotlin.math.abs

@@ -5,7 +5,7 @@ index 24fc41d..3f2d146 100644
 @@ -2,8 +2,13 @@
  // SPDX-License-Identifier: Apache-2.0
  package io.github.suqi8.coui.kmp.basic
-
+ 
 +import androidx.compose.animation.AnimatedContent
  import androidx.compose.animation.core.Animatable
 +import androidx.compose.animation.core.LinearEasing
@@ -62,7 +62,7 @@ index 24fc41d..3f2d146 100644
  import kotlin.time.Clock
 +import kotlinx.coroutines.delay
 +import kotlinx.coroutines.launch
-
+ 
  /**
   * The ColorOS 17 month calendar: a weekday header row over a 7-column grid of day cells, with the
 - * month/year title and the previous/next month buttons above it.
@@ -81,7 +81,7 @@ index 24fc41d..3f2d146 100644
 +        isBackEnabled = choosingYear,
 +        onBackCompleted = { choosingYear = false },
 +    )
-
+ 
      // COUIDateMonthView lives inside COUICalendarDayViewPager; a horizontal throw turns the page
      // over 300ms on COUIMoveEase (COUICalendarViewPagerScroller).
 @@ -172,137 +193,238 @@ fun CalendarView(
@@ -375,7 +375,7 @@ index 24fc41d..3f2d146 100644
          }
      }
  }
-
+ 
 +
 +@Composable
 +private fun CalendarYearList(
@@ -460,7 +460,7 @@ index 25f4d4b..ef977bc 100644
 @@ -129,23 +131,27 @@ fun NavigationRailItem(
      val interactionSource = remember { MutableInteractionSource() }
      val isPressed by interactionSource.collectIsPressedAsState()
-
+ 
 -    val onSurfaceContainerColor = COUITheme.colorScheme.onSurfaceContainer
 +    // COUI's icon and label color selectors resolve disabled, pressed, selected, then idle.
 +    val scheme = COUITheme.colorScheme
@@ -488,7 +488,7 @@ index 25f4d4b..ef977bc 100644
 +        else -> true
 +    }
 +    val textOnly = mode == NavigationRailDisplayMode.TextOnly
-
+ 
      Column(
          modifier = modifier
 +            .padding(horizontal = NavigationRailDefaults.ItemMarginHorizontal)
@@ -584,11 +584,11 @@ index 25f4d4b..ef977bc 100644
 @@ -225,9 +197,14 @@ object NavigationRailDefaults {
      /** The default minimum width of the [NavigationRail] (COUI coui_navigation_rail_min_width). */
      val MinWidth = 72.dp
-
+ 
 -    /** The default vertical padding of the [NavigationRail] content. */
 +    /** The original symmetric padding, retained for callers that share it across layouts. */
      val VerticalPadding = 24.dp
-
+ 
 +    internal val TopPadding = 4.dp
 +    internal val BottomPadding = 16.dp
 +    internal val ItemWidth = 64.dp
@@ -596,24 +596,24 @@ index 25f4d4b..ef977bc 100644
 +
      /** The default spacing after the header. */
      val HeaderSpacing = 24.dp
-
+ 
 @@ -249,13 +226,13 @@ object NavigationRailDefaults {
      /** The vertical padding in [NavigationRailDisplayMode.TextOnly] mode. */
      val TextOnlyVerticalPadding = 4.dp
-
+ 
 -    /** The alpha value for the selected item when pressed. */
 +    /** The original pressed alpha for selected items, retained for custom rail content. */
      val SelectedPressedAlpha = 0.5f
-
+ 
 -    /** The alpha value for an unselected item when pressed. */
 +    /** The original pressed alpha for unselected items, retained for custom rail content. */
      val UnselectedPressedAlpha = 0.6f
-
+ 
 -    /** The alpha value for an unselected item. */
 +    /** The original unselected alpha, retained for custom rail content. */
      val UnselectedAlpha = 0.4f
  }
-
+ 
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBar.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBar.kt
 index 44e3862..d89b9b5 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBar.kt
@@ -691,7 +691,7 @@ index 44e3862..d89b9b5 100644
  private val ActionSlideDistance = 60.dp
 -private val ActionExtraStartPadding = 4.dp
 -private val ActionEndPadding = 16.dp
-
+ 
  @Composable
  internal fun SearchBarCausticGlow(color: Color, modifier: Modifier = Modifier) {
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBarActionButton.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBarActionButton.kt
@@ -701,11 +701,11 @@ index d545eac..37798f0 100644
 @@ -238,8 +238,8 @@ object SearchBarActionButtonDefaults {
      /** The horizontal label inset, COUI `coui_search_bar_functional_button_text_padding_horizontal`. */
      val HorizontalPadding = 16.dp
-
+ 
 -    /** The gap before the capsule, COUI `coui_search_bar_functional_button_start_gap` (12dp). */
 -    val StartGap = 12.dp
 +    /** The gap before the capsule, COUI `coui_search_bar_functional_button_start_gap` (10dp). */
 +    val StartGap = 10.dp
-
+ 
      /**
       * The label colour, COUI `coui_searchview_cancel_button_color` / `uk_black_ninety_percent`:

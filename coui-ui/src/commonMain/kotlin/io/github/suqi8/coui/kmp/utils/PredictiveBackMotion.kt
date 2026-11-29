@@ -10,7 +10,9 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
@@ -24,8 +26,8 @@ import kotlin.math.abs
 internal expect fun predictiveBackUptimeMillis(): Long
 
 /**
- * Default parameters for follow-finger predictive back trajectories, release fling physics, and
- * progressive background blur on the underlying route.
+ * Default parameters for follow-finger predictive back trajectories, release fling physics,
+ * progressive background blur, and progressive underlying-page dimming scrims.
  */
 object PredictiveBackMotionDefaults {
     const val DRAG_FOLLOW_FACTOR: Float = 0.65f
@@ -36,6 +38,8 @@ object PredictiveBackMotionDefaults {
     val BackBlurMaxRadius: Dp = 28.dp
     val BackBlurOffsetSpan: Dp = 160.dp
     const val BACK_BLUR_THRESHOLD_PX: Float = 0.5f
+    const val BACK_SCRIM_MAX_ALPHA: Float = 0.5f
+    const val BACK_SCRIM_THRESHOLD_ALPHA: Float = 0.001f
 
     /** Critically damped spring used to return a flung page/card/image smoothly to rest. */
     fun flingReturnSpringSpec(): SpringSpec<Offset> = spring(
@@ -190,5 +194,50 @@ fun Modifier.predictiveBackBackgroundBlur(
             0f
         }
         applyPredictiveBackBlur(radiusPx)
+    }
+}
+
+/**
+ * Computes the dimming scrim alpha drawn over an underlying previous page during a
+ * predictive-back gesture.
+ *
+ * [backProgress] follows platform predictive-back semantics: `0f` at gesture start (previous page
+ * maximally shaded at [maxAlpha]) progressing to `1f` at completion (scrim fully transparent `0f`,
+ * previous page at full brightness). Both inputs are clamped to `[0f, 1f]`, and results at or
+ * below [PredictiveBackMotionDefaults.BACK_SCRIM_THRESHOLD_ALPHA] collapse to `0f`.
+ */
+fun calculatePredictiveBackScrimAlpha(
+    backProgress: Float,
+    maxAlpha: Float = PredictiveBackMotionDefaults.BACK_SCRIM_MAX_ALPHA,
+): Float {
+    val clampedMax = maxAlpha.coerceIn(0f, 1f)
+    if (clampedMax <= 0f) return 0f
+    val remaining = 1f - backProgress.coerceIn(0f, 1f)
+    val alpha = clampedMax * remaining
+    return if (alpha > PredictiveBackMotionDefaults.BACK_SCRIM_THRESHOLD_ALPHA) alpha else 0f
+}
+
+/**
+ * Draws a progressive dimming scrim over the underlying previous page while a predictive-back
+ * gesture is active.
+ *
+ * [backProgress] runs from `0f` (gesture start, darkest at [maxAlpha]) to `1f` (gesture complete,
+ * transparent `0f`). When [active] is `false`, nothing is drawn. Both [active] and [backProgress]
+ * are read lazily in the draw phase so per-frame updates trigger zero recomposition.
+ */
+fun Modifier.predictiveBackBackgroundScrim(
+    active: () -> Boolean,
+    backProgress: () -> Float,
+    maxAlpha: Float = PredictiveBackMotionDefaults.BACK_SCRIM_MAX_ALPHA,
+    color: Color = Color.Black,
+): Modifier = drawWithContent {
+    drawContent()
+    if (!active()) return@drawWithContent
+    val scrimAlpha = calculatePredictiveBackScrimAlpha(
+        backProgress = backProgress(),
+        maxAlpha = maxAlpha,
+    )
+    if (scrimAlpha > 0f) {
+        drawRect(color = color, alpha = color.alpha * scrimAlpha)
     }
 }

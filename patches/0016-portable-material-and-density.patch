@@ -328,23 +328,23 @@ index 9ca5d60..11c16fa 100644
  /**
   * Draws the app bar material through the platform's own backdrop blur.
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
-index 585e45c..487384b 100644
+index 0aae73b..92dff8f 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
-@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
- import androidx.compose.ui.util.fastFirst
+@@ -38,7 +38,6 @@ import androidx.compose.ui.util.fastFirst
  import androidx.compose.ui.util.fastFirstOrNull
  import io.github.suqi8.coui.kmp.blur.Backdrop
+ import io.github.suqi8.coui.kmp.blur.BackdropEffectScope
 -import io.github.suqi8.coui.kmp.blur.BlurDefaults
+ import io.github.suqi8.coui.kmp.blur.DelegatingBackdrop
+ import io.github.suqi8.coui.kmp.blur.InternalCouiBlurApi
  import io.github.suqi8.coui.kmp.blur.LocalBackdrop
- import io.github.suqi8.coui.kmp.blur.ProgressiveBlur
- import io.github.suqi8.coui.kmp.blur.isBlurEnabled
-@@ -399,18 +398,33 @@ internal fun AppBarMaterialLayout(
-     materialRamp: AppBarMaterialRamp = AppBarMaterialRamp(),
+@@ -578,16 +577,31 @@ internal fun AppBarMaterialLayout(
      content: @Composable BoxScope.() -> Unit,
  ) {
+     val density = LocalDensity.current
 -    val blurEnabled = isBlurEnabled()
--    val extraHeightPx = if (blurEnabled) with(LocalDensity.current) { extraHeight.roundToPx() } else 0
+-    val extraHeightPx = if (blurEnabled) with(density) { extraHeight.roundToPx() } else 0
 -    val activeFraction = if (materialEnabled && blurEnabled) scrollFraction else ZeroBlurFraction
 +    val blurEnabled = materialEnabled && isBlurEnabled()
 +    val usePlatform = shouldUsePlatformAppBarMaterial(
@@ -362,11 +362,22 @@ index 585e45c..487384b 100644
 +    }
 +    val blurBackdrop = if (blurEnabled) backdrop else null
 +    val hasBlurSource = native != null || blurBackdrop != null
-+    val extraHeightPx = if (hasBlurSource) with(LocalDensity.current) { extraHeight.roundToPx() } else 0
++    val extraHeightPx = if (hasBlurSource) with(density) { extraHeight.roundToPx() } else 0
 +    val activeFraction = if (hasBlurSource) scrollFraction else ZeroBlurFraction
-     Layout(
-         content = {
-             if (materialEnabled) {
+     val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
+     val gradientColor = resolveAppBarGradientColor(containerColor, isDarkTheme)
+     val currentActiveFraction = rememberUpdatedState(activeFraction)
+-    val veiledBackdrop = if (materialEnabled && blurEnabled && backdrop != null) {
+-        remember(backdrop, gradientColor, isDarkTheme, materialRamp.alphaMidFraction) {
++    val veiledBackdrop = if (blurBackdrop != null) {
++        remember(blurBackdrop, gradientColor, isDarkTheme, materialRamp.alphaMidFraction) {
+             AppBarVeiledBackdrop(
+-                upstreamBackdrop = backdrop,
++                upstreamBackdrop = blurBackdrop,
+                 veilColor = gradientColor,
+                 isDarkTheme = isDarkTheme,
+                 alphaMidFraction = materialRamp.alphaMidFraction,
+@@ -613,9 +627,9 @@ internal fun AppBarMaterialLayout(
                  AppBarMaterial(
                      modifier = Modifier.layoutId("material"),
                      containerColor = containerColor,
@@ -378,7 +389,7 @@ index 585e45c..487384b 100644
                      materialRamp = materialRamp,
                  )
              }
-@@ -442,64 +456,19 @@ internal fun AppBarMaterialLayout(
+@@ -657,65 +671,20 @@ internal fun AppBarMaterialLayout(
      }
  }
  
@@ -416,6 +427,7 @@ index 585e45c..487384b 100644
  ) {
      val density = LocalDensity.current
 -    val blurEnabled = isBlurEnabled()
+     val fastGlass = LocalTransitionFastGlass.current
 -    // The effect stays composed at every alpha, including 0. `AppBarBlurOverlayBehavior` only
 -    // changes the overlay's alpha (and visibility at exactly 0) while scrolling; the RenderEffect is
 -    // set once. Removing the blur node at rest and rebuilding it when scrolling starts recreated its
@@ -451,7 +463,7 @@ index 585e45c..487384b 100644
      if (native != null) {
          native.Material(
              containerColor = gradientColor,
-@@ -509,34 +478,27 @@ internal fun AppBarMaterial(
+@@ -725,17 +694,14 @@ internal fun AppBarMaterial(
          )
          return
      }
@@ -461,46 +473,28 @@ index 585e45c..487384b 100644
 -    val effect =
 -        if (!blurEnabled) {
 -            Modifier.background(containerColor)
--        } else {
--            val brush = appBarBlurOverlayBrush(gradientColor, isDarkTheme, materialRamp.alphaMidFraction)
--            if (backdrop == null) {
--                Modifier.background(brush)
--            } else {
--                Modifier.progressiveTextureBlur(
--                    backdrop = backdrop,
--                    shape = RectangleShape,
--                    // `AppBarBlurParams.startBlurRadius` is an HWUI radius; the engine derives its sigma
--                    // as 0.45 x the radius it is given, so the platform's value is converted first.
--                    blurRadius = with(density) {
--                        appBarEngineBlurRadiusPx(AppBarGlassDefaults.GradientBlurRadiusPx).toDp().value
--                    },
--                    gradient = ProgressiveBlur.Top.copy(
--                        startFraction = materialRamp.blurStartFraction.coerceIn(0f, 0.95f),
--                        endFraction = 1f,
--                        curve = materialRamp.blurCurve,
--                    ),
--                    colors = BlurDefaults.blurColors(),
--                ).background(brush)
--            }
 +    val effect = if (backdrop == null) {
 +        Modifier.background(containerColor)
 +    } else {
 +        val brush = appBarBlurOverlayBrush(gradientColor, isDarkTheme, materialRamp.alphaMidFraction)
-+        remember(backdrop, brush, density, materialRamp) {
-+            Modifier.progressiveTextureBlur(
-+                backdrop = backdrop,
-+                shape = RectangleShape,
-+                // `AppBarBlurParams.startBlurRadius` is an HWUI radius; the engine derives its sigma
-+                // as 0.45 x the radius it is given, so the platform's value is converted first.
-+                blurRadius = with(density) {
-+                    appBarEngineBlurRadiusPx(AppBarGlassDefaults.GradientBlurRadiusPx).toDp().value
-+                },
-+                gradient = ProgressiveBlur.Top.copy(
-+                    startFraction = materialRamp.blurStartFraction.coerceIn(0f, 0.95f),
-+                    endFraction = 1f,
-+                    curve = materialRamp.blurCurve,
-+                ),
-+            ).background(brush)
++        if (fastGlass) {
++            Modifier.background(brush)
+         } else {
+-            val brush = appBarBlurOverlayBrush(gradientColor, isDarkTheme, materialRamp.alphaMidFraction)
+-            if (backdrop == null || fastGlass) {
+-                Modifier.background(brush)
+-            } else {
++            remember(backdrop, brush, density, materialRamp) {
+                 Modifier.progressiveTextureBlur(
+                     backdrop = backdrop,
+                     shape = RectangleShape,
+@@ -749,10 +715,10 @@ internal fun AppBarMaterial(
+                         endFraction = 1f,
+                         curve = materialRamp.blurCurve,
+                     ),
+-                    colors = BlurDefaults.blurColors(),
+                 ).background(brush)
+             }
          }
 +    }
      Box(
@@ -546,10 +540,10 @@ index 509ceee..d992b17 100644
   *
   * @param modifier The modifier to be applied to the bar.
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
-index ae994a1..9399c64 100644
+index e49e592..99e2da2 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
-@@ -162,7 +162,7 @@ import kotlin.math.roundToInt
+@@ -163,7 +163,7 @@ import kotlin.math.roundToInt
   * band, the outline caustic shadow (or the `level3b` spot shadow) casts the lift, and
   * `setMetaBallChain` melts the expansion view into the capsule. Every other platform, and any
   * device missing one of those APIs, falls back to the [MetaBallSurface] renderer above.

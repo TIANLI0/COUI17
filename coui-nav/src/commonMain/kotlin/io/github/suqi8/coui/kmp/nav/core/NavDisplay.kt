@@ -660,7 +660,10 @@ private fun NavDisplayLayout(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
-                                        alpha = effects.dimAmount * ownTransition.scrimFraction(scrimScope).coerceIn(0f, 1f)
+                                        alpha = calculateNavScrimAlpha(
+                                            dimAmount = effects.dimAmount,
+                                            scrimFraction = ownTransition.scrimFraction(scrimScope),
+                                        )
                                     }
                                     .background(Color.Black),
                             )
@@ -960,3 +963,5 @@ internal fun NavDisplay(
         modifier = modifier,
     )
 }
+
+internal fun calculateNavScrimAlpha(dimAmount: Float, scrimFraction: Float): Float = dimAmount.coerceIn(0f, 1f) * scrimFraction.coerceIn(0f, 1f)

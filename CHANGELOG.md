@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Synced to upstream `0b3ddb9` (18 commits from `a5c173e`): a ColorOS 17 capsule toast
+  (`ToastHost` / `rememberToastHostState` / `Toast`), stacked system-bar styling
+  (`CouiSystemBarsEffect`, installed by `COUITheme`), a veil over glass buttons in app bars,
+  predictive-back shadow scrim, segmented-tab large-font fixes, pull-to-refresh spinner rework,
+  blur performance fixes, and the 4dp status-text gap in `ArrowPreference`. Patches 0015 and 0016
+  were rebased onto the new app bar material; 0026 no longer carries the arrow gap upstream now has.
+
 - Aligned with a ColorOS 17.0.1 phone (patch 0026; see UPSTREAM.md): confirmations sit at the
   bottom edge on phones (`AlertDialogStyle.Bottom`, `ConfirmDialog(destructive = …)` for a red
   delete label), dialog buttons take the frosted fill, `FormDialog` fields are underlined and the

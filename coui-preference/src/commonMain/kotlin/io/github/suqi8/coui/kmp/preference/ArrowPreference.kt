@@ -53,7 +53,8 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
  * @param statusText Trailing status text drawn before the arrow, as `coui_statusText1` in
  *   `coui_preference_widget_jump.xml`: 14sp, one line, end-aligned, at most
  *   [ArrowPreferenceDefaults.StatusTextMaxWidth] wide and inset by
- *   [ArrowPreferenceDefaults.StatusTextStartPadding]. `null` hides it.
+ *   [ArrowPreferenceDefaults.StatusTextStartPadding] and
+ *   [ArrowPreferenceDefaults.StatusTextEndPadding]. `null` hides it.
  * @param showRedDot Whether to draw the `jump_icon_red_dot` hint dot between the status text and the
  *   arrow, inset from the arrow by
  *   [ArrowPreferenceDefaults.RedDotEndPadding].
@@ -101,7 +102,10 @@ fun ArrowPreference(
             if (statusText != null) {
                 Text(
                     modifier = Modifier
-                        .padding(start = ArrowPreferenceDefaults.StatusTextStartPadding)
+                        .padding(
+                            start = ArrowPreferenceDefaults.StatusTextStartPadding,
+                            end = ArrowPreferenceDefaults.StatusTextEndPadding,
+                        )
                         .widthIn(max = ArrowPreferenceDefaults.StatusTextMaxWidth)
                         .align(Alignment.CenterVertically),
                     text = statusText,
@@ -176,7 +180,10 @@ fun ArrowPreference(
             if (statusText != null) {
                 Text(
                     modifier = Modifier
-                        .padding(start = ArrowPreferenceDefaults.StatusTextStartPadding)
+                        .padding(
+                            start = ArrowPreferenceDefaults.StatusTextStartPadding,
+                            end = ArrowPreferenceDefaults.StatusTextEndPadding,
+                        )
                         .widthIn(max = ArrowPreferenceDefaults.StatusTextMaxWidth)
                         .align(Alignment.CenterVertically),
                     text = statusText,
@@ -254,9 +261,6 @@ private fun RowScope.ArrowPreferenceEndAction(
     }
     Image(
         modifier = Modifier
-            // coui_preference_widget_jump.xml: the arrow keeps support_preference_image_margin_start
-            // (4dp) from the status text / red dot before it.
-            .padding(start = 4.dp)
             // RTL mirroring is handled by the icon itself (autoMirror).
             .size(width = 12.dp, height = 24.dp)
             .align(Alignment.CenterVertically),
@@ -278,6 +282,12 @@ object ArrowPreferenceDefaults {
      * (`support_preference_widget_focus_jump_margin_start`, 24dp).
      */
     val StatusTextStartPadding = 24.dp
+
+    /**
+     * The gap between the status text and the trailing arrow or hint dot
+     * (`support_preference_image_margin_start`, 4dp).
+     */
+    val StatusTextEndPadding = 4.dp
 
     /**
      * The gap between the hint dot and the arrow

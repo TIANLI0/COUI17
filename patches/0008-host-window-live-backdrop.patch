@@ -1,4 +1,5 @@
 diff --git a/coui-blur/src/commonMain/kotlin/io/github/suqi8/coui/kmp/blur/ImageBackdrop.kt b/coui-blur/src/commonMain/kotlin/io/github/suqi8/coui/kmp/blur/ImageBackdrop.kt
+index a797663..a7e5bcf 100644
 --- a/coui-blur/src/commonMain/kotlin/io/github/suqi8/coui/kmp/blur/ImageBackdrop.kt
 +++ b/coui-blur/src/commonMain/kotlin/io/github/suqi8/coui/kmp/blur/ImageBackdrop.kt
 @@ -3,6 +3,9 @@
@@ -58,6 +59,7 @@ diff --git a/coui-blur/src/commonMain/kotlin/io/github/suqi8/coui/kmp/blur/Image
  
      override var offsetResidualX: Float = 0f
 diff --git a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/HostWindowBackdrop.android.kt b/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/HostWindowBackdrop.android.kt
+index 485c3d5..18e3a7b 100644
 --- a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/HostWindowBackdrop.android.kt
 +++ b/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/HostWindowBackdrop.android.kt
 @@ -11,7 +11,9 @@ import android.graphics.Bitmap
@@ -254,6 +256,7 @@ diff --git a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/HostW
      is Activity -> this
      is ContextWrapper -> baseContext.findActivity()
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/HostWindowBackdrop.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/HostWindowBackdrop.kt
+index 7ec287f..bcfbf8a 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/HostWindowBackdrop.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/HostWindowBackdrop.kt
 @@ -13,9 +13,9 @@ import io.github.suqi8.coui.kmp.blur.LocalBackdrop

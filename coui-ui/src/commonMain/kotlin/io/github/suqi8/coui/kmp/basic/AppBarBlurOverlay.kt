@@ -11,15 +11,24 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layoutId
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
@@ -28,10 +37,18 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastFirst
 import androidx.compose.ui.util.fastFirstOrNull
 import io.github.suqi8.coui.kmp.blur.Backdrop
+import io.github.suqi8.coui.kmp.blur.BackdropEffectScope
+import io.github.suqi8.coui.kmp.blur.DelegatingBackdrop
+import io.github.suqi8.coui.kmp.blur.InternalCouiBlurApi
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.ProgressiveBlur
 import io.github.suqi8.coui.kmp.blur.isBlurEnabled
 import io.github.suqi8.coui.kmp.blur.progressiveTextureBlur
+import io.github.suqi8.coui.kmp.kit.backdrop.CouiBackdrop
+import io.github.suqi8.coui.kmp.kit.effect.preferFastAnimatingFloatingSurfaces
+import io.github.suqi8.coui.kmp.kit.topappbar.CouiTopAppBarDefaults
+import io.github.suqi8.coui.kmp.kit.topappbar.LocalCouiToolbarBackdrop
+import io.github.suqi8.coui.kmp.kit.topappbar.LocalCouiToolbarSampleBlurRadius
 import io.github.suqi8.coui.kmp.squircle.LocalSquircleClippedHost
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.abs
@@ -301,6 +318,14 @@ fun AppBarBlurOverlay(
 }
 
 /**
+ * When `true` (e.g. on an exiting iOS route sliding off-screen over a live blurred destination),
+ * [AppBarMaterial] and [ChipTabGroup] paint their calibrated gradient / translucent surfaces
+ * directly instead of executing multi-pass backdrop blur shaders, keeping dual-screen transitions
+ * within the 120Hz frame budget without switching widget trees or flashing an opaque bar.
+ */
+val LocalTransitionFastGlass = compositionLocalOf { false }
+
+/**
  * Whether an enclosing toolbar or app bar already applies a backdrop blur beneath its children.
  *
  * When `true` (or when [LocalToolbarBackdropBlurFraction] returns a positive value), nested glass
@@ -385,6 +410,159 @@ internal fun twoRowAppBarMaterialRamp(
 }
 
 private const val TWO_ROW_BLUR_CURVE = 2.2f
+private const val FALLBACK_BUTTON_VEIL_TOP_LIGHT = 0.74f
+private const val FALLBACK_BUTTON_VEIL_BOTTOM_LIGHT = 0.56f
+private const val FALLBACK_BUTTON_VEIL_TOP_DARK = 0.36f
+private const val FALLBACK_BUTTON_VEIL_BOTTOM_DARK = 0.24f
+
+/**
+ * Lightweight zero-double-blur [Backdrop] decorator that draws the enclosing app bar's translucent
+ * gradient veil over [upstreamBackdrop] directly inside each child glass control's existing local
+ * sampling pass (e.g. a 40dp [HighlightedIconButton] or [ToolbarTextButton]).
+ *
+ * By linearity of Gaussian blur, $\mathrm{Blur}(\alpha C + (1 - \alpha) I) = \alpha C + (1 - \alpha)\mathrm{Blur}(I)$,
+ * so painting the bar's surface ramp inside the consumer's local recording matches sampling a
+ * recorded [AppBarMaterial] without allocating a nested `LayerBackdrop` or running a second blur pass.
+ *
+ * Implements [DelegatingBackdrop] so [LayerBackdrop] consumer registration and readiness tracking
+ * propagate transparently even when [AppBarMaterial] itself is idle or rendered by the platform view.
+ */
+@OptIn(InternalCouiBlurApi::class)
+internal class AppBarVeiledBackdrop(
+    override val upstreamBackdrop: Backdrop,
+    private val veilColor: Color,
+    private val isDarkTheme: Boolean,
+    private val alphaMidFraction: Float,
+    private val scrollFraction: () -> Float,
+) : DelegatingBackdrop {
+
+    internal var barCoordinates: LayoutCoordinates? = null
+    internal var materialHeightPx: Int = 0
+
+    override val isCoordinatesDependent: Boolean
+        get() = upstreamBackdrop.isCoordinatesDependent
+
+    override val offsetResidualX: Float
+        get() = upstreamBackdrop.offsetResidualX
+
+    override val offsetResidualY: Float
+        get() = upstreamBackdrop.offsetResidualY
+
+    private val colorStops: Array<Pair<Float, Color>> =
+        appBarBlurOverlayColorStops(veilColor, isDarkTheme, alphaMidFraction)
+
+    private val fallbackTopAlpha: Float =
+        if (isDarkTheme) FALLBACK_BUTTON_VEIL_TOP_DARK else FALLBACK_BUTTON_VEIL_TOP_LIGHT
+    private val fallbackBottomAlpha: Float =
+        if (isDarkTheme) FALLBACK_BUTTON_VEIL_BOTTOM_DARK else FALLBACK_BUTTON_VEIL_BOTTOM_LIGHT
+
+    override fun DrawScope.drawBackdrop(
+        density: Density,
+        coordinates: LayoutCoordinates?,
+        layerBlock: (GraphicsLayerScope.() -> Unit)?,
+        downscaleFactor: Int,
+    ) {
+        with(upstreamBackdrop) {
+            drawBackdrop(
+                density = density,
+                coordinates = coordinates,
+                layerBlock = layerBlock,
+                downscaleFactor = downscaleFactor,
+            )
+        }
+        if (veilColor.alpha <= 0f) return
+        val fraction = scrollFraction().coerceIn(0f, 1f)
+        if (fraction <= 0.001f) return
+
+        val inv = if (downscaleFactor > 1) 1f / downscaleFactor else 1f
+        val barCoords = barCoordinates
+        val matHeight = materialHeightPx
+        val offsetInBarY = if (
+            barCoords != null && barCoords.isAttached &&
+            coordinates != null && coordinates.isAttached &&
+            matHeight > 0
+        ) {
+            try {
+                barCoords.localPositionOf(coordinates, Offset.Zero).y
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
+        }
+
+        // Cover the entire clipped recording surface even when the caller shifted the canvas origin
+        // for a blur/shadow patch margin (e.g. CouiFloatingSurfaces translate(-patch.bounds.left, ...))
+        // or DrawBackdropNode's scaled padding.
+        val margin = maxOf(size.width, size.height) * 2f + 256f
+        val coverTopLeft = Offset(-margin, -margin)
+        val coverSize = Size(size.width + margin * 2f, size.height + margin * 2f)
+
+        val brush = if (offsetInBarY != null) {
+            val startY = -offsetInBarY * inv
+            val endY = (matHeight.toFloat() - offsetInBarY) * inv
+            if (endY > startY + 0.5f) {
+                Brush.verticalGradient(
+                    colorStops = colorStops,
+                    startY = startY,
+                    endY = endY,
+                    tileMode = TileMode.Clamp,
+                )
+            } else {
+                null
+            }
+        } else {
+            val consumerHeight = ((density as? BackdropEffectScope)?.size?.height ?: size.height) * inv
+            Brush.verticalGradient(
+                colors = listOf(
+                    veilColor.copy(alpha = veilColor.alpha * fallbackTopAlpha),
+                    veilColor.copy(alpha = veilColor.alpha * fallbackBottomAlpha),
+                ),
+                startY = 0f,
+                endY = consumerHeight.coerceAtLeast(1f),
+                tileMode = TileMode.Clamp,
+            )
+        }
+        if (brush != null) {
+            drawRect(
+                brush = brush,
+                topLeft = coverTopLeft,
+                size = coverSize,
+                alpha = fraction,
+            )
+        }
+    }
+}
+
+/**
+ * Returns a lightweight [Backdrop] decorator that overlays the ColorOS 17 app bar's translucent
+ * surface veil onto [backdrop] inside each consumer's existing local sampling pass, with zero extra
+ * blur passes and zero nested offscreen layers.
+ *
+ * Bars built with [AppBarBlurOverlay], [SmallTopAppBar], [TopAppBar], [PinnedTopAppBar], and
+ * [TwoRowTopAppBar] provide this automatically to their children. Use this helper for custom top
+ * bars whose glass buttons sit as siblings outside [AppBarBlurOverlay].
+ */
+@Composable
+fun rememberAppBarVeiledBackdrop(
+    scrollFraction: () -> Float = { 1f },
+    containerColor: Color = AppBarBlurOverlayDefaults.containerColor(),
+    backdrop: Backdrop? = LocalBackdrop.current,
+): Backdrop? {
+    if (!isBlurEnabled() || backdrop == null) return null
+    val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
+    val gradientColor = resolveAppBarGradientColor(containerColor, isDarkTheme)
+    val currentFraction = rememberUpdatedState(scrollFraction)
+    return remember(backdrop, gradientColor, isDarkTheme) {
+        AppBarVeiledBackdrop(
+            upstreamBackdrop = backdrop,
+            veilColor = gradientColor,
+            isDarkTheme = isDarkTheme,
+            alphaMidFraction = 0f,
+            scrollFraction = { currentFraction.value() },
+        )
+    }
+}
 
 @Composable
 internal fun AppBarMaterialLayout(
@@ -398,6 +576,7 @@ internal fun AppBarMaterialLayout(
     materialRamp: AppBarMaterialRamp = AppBarMaterialRamp(),
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val density = LocalDensity.current
     val blurEnabled = materialEnabled && isBlurEnabled()
     val usePlatform = shouldUsePlatformAppBarMaterial(
         platformRenderer = platformRenderer,
@@ -414,8 +593,34 @@ internal fun AppBarMaterialLayout(
     }
     val blurBackdrop = if (blurEnabled) backdrop else null
     val hasBlurSource = native != null || blurBackdrop != null
-    val extraHeightPx = if (hasBlurSource) with(LocalDensity.current) { extraHeight.roundToPx() } else 0
+    val extraHeightPx = if (hasBlurSource) with(density) { extraHeight.roundToPx() } else 0
     val activeFraction = if (hasBlurSource) scrollFraction else ZeroBlurFraction
+    val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
+    val gradientColor = resolveAppBarGradientColor(containerColor, isDarkTheme)
+    val currentActiveFraction = rememberUpdatedState(activeFraction)
+    val veiledBackdrop = if (blurBackdrop != null) {
+        remember(blurBackdrop, gradientColor, isDarkTheme, materialRamp.alphaMidFraction) {
+            AppBarVeiledBackdrop(
+                upstreamBackdrop = blurBackdrop,
+                veilColor = gradientColor,
+                isDarkTheme = isDarkTheme,
+                alphaMidFraction = materialRamp.alphaMidFraction,
+                scrollFraction = { currentActiveFraction.value() },
+            )
+        }
+    } else {
+        null
+    }
+    val veiledCouiBackdrop = remember(veiledBackdrop, density) {
+        veiledBackdrop?.let { CouiBackdrop(it, density) }
+    }
+    val effectiveBackdrop = veiledBackdrop ?: LocalBackdrop.current
+    val effectiveCouiToolbarBackdrop = veiledCouiBackdrop ?: LocalCouiToolbarBackdrop.current
+    val effectiveSampleBlurRadius = if (veiledCouiBackdrop != null) {
+        with(density) { CouiTopAppBarDefaults.referenceBlurRadius.toPx() }
+    } else {
+        LocalCouiToolbarSampleBlurRadius.current
+    }
     Layout(
         content = {
             if (materialEnabled) {
@@ -428,11 +633,20 @@ internal fun AppBarMaterialLayout(
                     materialRamp = materialRamp,
                 )
             }
-            CompositionLocalProvider(LocalToolbarBackdropBlurFraction provides activeFraction) {
+            CompositionLocalProvider(
+                LocalToolbarBackdropBlurFraction provides activeFraction,
+                LocalBackdrop provides effectiveBackdrop,
+                LocalCouiToolbarBackdrop provides effectiveCouiToolbarBackdrop,
+                LocalCouiToolbarSampleBlurRadius provides effectiveSampleBlurRadius,
+            ) {
                 Box(Modifier.layoutId("content")) { content() }
             }
         },
-        modifier = modifier,
+        modifier = if (veiledBackdrop != null) {
+            modifier.onGloballyPositioned { veiledBackdrop.barCoordinates = it }
+        } else {
+            modifier
+        },
     ) { measurables, constraints ->
         val contentPlaceable =
             measurables
@@ -440,6 +654,7 @@ internal fun AppBarMaterialLayout(
                 .measure(constraints.copy(minWidth = 0, minHeight = 0))
         val width = maxOf(contentPlaceable.width, constraints.minWidth)
         val height = maxOf(contentPlaceable.height, constraints.minHeight)
+        veiledBackdrop?.materialHeightPx = height + extraHeightPx
         val materialPlaceable =
             measurables
                 .fastFirstOrNull { it.layoutId == "material" }
@@ -467,6 +682,7 @@ private fun AppBarMaterial(
     materialRamp: AppBarMaterialRamp,
 ) {
     val density = LocalDensity.current
+    val fastGlass = LocalTransitionFastGlass.current
     val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
     val gradientColor = resolveAppBarGradientColor(containerColor, isDarkTheme)
     if (native != null) {
@@ -482,21 +698,25 @@ private fun AppBarMaterial(
         Modifier.background(containerColor)
     } else {
         val brush = appBarBlurOverlayBrush(gradientColor, isDarkTheme, materialRamp.alphaMidFraction)
-        remember(backdrop, brush, density, materialRamp) {
-            Modifier.progressiveTextureBlur(
-                backdrop = backdrop,
-                shape = RectangleShape,
-                // `AppBarBlurParams.startBlurRadius` is an HWUI radius; the engine derives its sigma
-                // as 0.45 x the radius it is given, so the platform's value is converted first.
-                blurRadius = with(density) {
-                    appBarEngineBlurRadiusPx(AppBarGlassDefaults.GradientBlurRadiusPx).toDp().value
-                },
-                gradient = ProgressiveBlur.Top.copy(
-                    startFraction = materialRamp.blurStartFraction.coerceIn(0f, 0.95f),
-                    endFraction = 1f,
-                    curve = materialRamp.blurCurve,
-                ),
-            ).background(brush)
+        if (fastGlass) {
+            Modifier.background(brush)
+        } else {
+            remember(backdrop, brush, density, materialRamp) {
+                Modifier.progressiveTextureBlur(
+                    backdrop = backdrop,
+                    shape = RectangleShape,
+                    // `AppBarBlurParams.startBlurRadius` is an HWUI radius; the engine derives its sigma
+                    // as 0.45 x the radius it is given, so the platform's value is converted first.
+                    blurRadius = with(density) {
+                        appBarEngineBlurRadiusPx(AppBarGlassDefaults.GradientBlurRadiusPx).toDp().value
+                    },
+                    gradient = ProgressiveBlur.Top.copy(
+                        startFraction = materialRamp.blurStartFraction.coerceIn(0f, 0.95f),
+                        endFraction = 1f,
+                        curve = materialRamp.blurCurve,
+                    ),
+                ).background(brush)
+            }
         }
     }
     Box(
@@ -511,6 +731,19 @@ private fun AppBarMaterial(
                 // buffer only exists while the material is translucent.
                 compositingStrategy = CompositingStrategy.Auto
             }
+            .then(
+                if (preferFastAnimatingFloatingSurfaces) {
+                    Modifier.drawWithContent {
+                        // Keep the blur node attached and its RenderEffects warm at scrollFraction == 0,
+                        // while skipping the offscreen progressive-blur draw work when completely invisible.
+                        if (scrollFraction() > 0.001f) {
+                            drawContent()
+                        }
+                    }
+                } else {
+                    Modifier
+                },
+            )
             .then(effect),
     )
 }
@@ -583,18 +816,18 @@ internal fun appBarEngineBlurRadiusPx(hwuiRadiusPx: Float): Float = hwuiRadiusPx
  * the stops are mirrored — the same way the app bar's own gradient brush mirrors them. The
  * positions and alphas come from [AppBarGlassDefaults].
  */
-@Composable
-private fun appBarBlurOverlayBrush(
+private fun appBarBlurOverlayColorStops(
     color: Color,
     dark: Boolean,
     alphaMidFraction: Float,
-): Brush = remember(color, dark, alphaMidFraction) {
+): Array<Pair<Float, Color>> {
     val mid = alphaMidFraction.coerceIn(0f, 0.95f)
-    if (mid <= 0f) {
+    val baseAlpha = color.alpha
+    return if (mid <= 0f) {
         if (dark) {
-            Brush.verticalGradient(
-                0f to color.copy(alpha = AppBarGlassDefaults.GradientAlphaDark),
-                1f to color.copy(alpha = AppBarGlassDefaults.GradientAlpha0),
+            arrayOf(
+                0f to color.copy(alpha = baseAlpha * AppBarGlassDefaults.GradientAlphaDark),
+                1f to color.copy(alpha = baseAlpha * AppBarGlassDefaults.GradientAlpha0),
             )
         } else {
             // `GradientBackgroundDrawable` does not interpolate its stops linearly: it fits a
@@ -605,35 +838,43 @@ private fun appBarBlurOverlayBrush(
                 floatArrayOf(AppBarGlassDefaults.GradientPos0, AppBarGlassDefaults.GradientPos1, AppBarGlassDefaults.GradientPos2),
                 floatArrayOf(AppBarGlassDefaults.GradientAlpha0, AppBarGlassDefaults.GradientAlpha1, AppBarGlassDefaults.GradientAlpha2),
             )
-            val stops = Array(GRADIENT_SAMPLES + 1) { i ->
+            Array(GRADIENT_SAMPLES + 1) { i ->
                 val y = i / GRADIENT_SAMPLES.toFloat()
                 // Compose runs top -> bottom, the native ramp bottom -> top.
-                y to color.copy(alpha = curve.alphaAt(1f - y))
+                y to color.copy(alpha = baseAlpha * curve.alphaAt(1f - y))
             }
-            Brush.verticalGradient(*stops)
         }
     } else {
         val tail = 1f - mid
         if (dark) {
-            Brush.verticalGradient(
-                0f to color.copy(alpha = AppBarGlassDefaults.GradientAlphaDark),
-                mid to color.copy(alpha = 0.38f),
-                mid + tail * 0.25f to color.copy(alpha = 0.32f),
-                mid + tail * 0.50f to color.copy(alpha = 0.22f),
-                mid + tail * 0.75f to color.copy(alpha = 0.10f),
-                1f to color.copy(alpha = AppBarGlassDefaults.GradientAlpha0),
+            arrayOf(
+                0f to color.copy(alpha = baseAlpha * AppBarGlassDefaults.GradientAlphaDark),
+                mid to color.copy(alpha = baseAlpha * 0.38f),
+                mid + tail * 0.25f to color.copy(alpha = baseAlpha * 0.32f),
+                mid + tail * 0.50f to color.copy(alpha = baseAlpha * 0.22f),
+                mid + tail * 0.75f to color.copy(alpha = baseAlpha * 0.10f),
+                1f to color.copy(alpha = baseAlpha * AppBarGlassDefaults.GradientAlpha0),
             )
         } else {
-            Brush.verticalGradient(
-                0f to color.copy(alpha = AppBarGlassDefaults.GradientAlpha2),
-                mid to color.copy(alpha = 0.74f),
-                mid + tail * 0.25f to color.copy(alpha = 0.62f),
-                mid + tail * 0.50f to color.copy(alpha = 0.44f),
-                mid + tail * 0.75f to color.copy(alpha = 0.20f),
-                1f to color.copy(alpha = AppBarGlassDefaults.GradientAlpha0),
+            arrayOf(
+                0f to color.copy(alpha = baseAlpha * AppBarGlassDefaults.GradientAlpha2),
+                mid to color.copy(alpha = baseAlpha * 0.74f),
+                mid + tail * 0.25f to color.copy(alpha = baseAlpha * 0.62f),
+                mid + tail * 0.50f to color.copy(alpha = baseAlpha * 0.44f),
+                mid + tail * 0.75f to color.copy(alpha = baseAlpha * 0.20f),
+                1f to color.copy(alpha = baseAlpha * AppBarGlassDefaults.GradientAlpha0),
             )
         }
     }
+}
+
+@Composable
+private fun appBarBlurOverlayBrush(
+    color: Color,
+    dark: Boolean,
+    alphaMidFraction: Float,
+): Brush = remember(color, dark, alphaMidFraction) {
+    Brush.verticalGradient(*appBarBlurOverlayColorStops(color, dark, alphaMidFraction))
 }
 
 /** Samples of the light ramp's monotone curve: enough that no straight segment shows. */

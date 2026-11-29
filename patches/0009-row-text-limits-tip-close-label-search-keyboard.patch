@@ -1,4 +1,5 @@
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Component.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Component.kt
+index add0014..9bc72c1 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Component.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Component.kt
 @@ -2,6 +2,7 @@
@@ -48,6 +49,7 @@ diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Compon
                  )
              }
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBar.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBar.kt
+index 7162bc1..44e3862 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBar.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBar.kt
 @@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.onClick
@@ -81,6 +83,7 @@ diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Search
 + */
 +val LocalSearchBarKeyboardType = androidx.compose.runtime.staticCompositionLocalOf { KeyboardType.Text }
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/TopTips.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/TopTips.kt
+index 29ffb64..90ff970 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/TopTips.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/TopTips.kt
 @@ -620,12 +620,15 @@ private fun TopTipsCloseButton(

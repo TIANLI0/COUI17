@@ -1,11 +1,11 @@
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
-index 9399c64..6added3 100644
+index 99e2da2..90df6b8 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
-@@ -98,6 +98,10 @@ import io.github.suqi8.coui.kmp.blur.BlurBlendMode
- import io.github.suqi8.coui.kmp.blur.LocalBackdrop
+@@ -99,6 +99,10 @@ import io.github.suqi8.coui.kmp.blur.LocalBackdrop
  import io.github.suqi8.coui.kmp.blur.LocalBlurEnabled
  import io.github.suqi8.coui.kmp.blur.isBlurEnabled
+ import io.github.suqi8.coui.kmp.kit.effect.preferFastAnimatingFloatingSurfaces
 +import io.github.suqi8.coui.kmp.input.COUILongPressSelectionState
 +import io.github.suqi8.coui.kmp.input.couiLongPressSelection
 +import io.github.suqi8.coui.kmp.input.couiLongPressSelectionItem
@@ -13,7 +13,7 @@ index 9399c64..6added3 100644
  import io.github.suqi8.coui.kmp.squircle.isSquircleEnabled
  import io.github.suqi8.coui.kmp.theme.COUITheme
  import io.github.suqi8.coui.kmp.utils.COUIResponsiveUtils
-@@ -304,12 +308,16 @@ internal fun FloatingCapsuleRow(
+@@ -305,12 +309,16 @@ internal fun FloatingCapsuleRow(
      val itemMaxWidthPx = with(density) { metrics.itemMaxWidth.roundToPx() }
      val capsuleHeightPx = with(density) { BottomFloatingNavigationBarDefaults.BarHeight.roundToPx() }
      val reservePx = with(density) { trailingReserve.roundToPx() }
@@ -32,7 +32,7 @@ index 9399c64..6added3 100644
          },
      ) { measurables, constraints ->
          val count = measurables.size
-@@ -365,6 +373,7 @@ internal fun FloatingCapsuleRow(
+@@ -366,6 +374,7 @@ internal fun FloatingCapsuleRow(
   * alignment-line entry points are inert for the same reason.
   */
  internal val LocalFloatingMenuTouchOwner = staticCompositionLocalOf { false }
@@ -40,7 +40,7 @@ index 9399c64..6added3 100644
  
  private object BottomFloatingCapsuleRowScope : RowScope {
      override fun Modifier.weight(weight: Float, fill: Boolean): Modifier = this
-@@ -871,12 +880,19 @@ fun RowScope.BottomFloatingNavigationBarItem(
+@@ -872,12 +881,19 @@ fun RowScope.BottomFloatingNavigationBarItem(
  ) {
      val colorScheme = COUITheme.colorScheme
      val interactionSource = remember { MutableInteractionSource() }
@@ -61,7 +61,7 @@ index 9399c64..6added3 100644
          else -> colorScheme.labelPrimaryVariant
      }
  
-@@ -910,6 +926,7 @@ fun RowScope.BottomFloatingNavigationBarItem(
+@@ -911,6 +927,7 @@ fun RowScope.BottomFloatingNavigationBarItem(
              .height(BottomFloatingNavigationBarDefaults.ItemHeight)
              .widthIn(max = LocalBottomFloatingNavigationBarMetrics.current.itemMaxWidth)
              .then(itemTouchModifier)
@@ -69,7 +69,7 @@ index 9399c64..6added3 100644
              .combinedClickable(
                  interactionSource = interactionSource,
                  indication = null,
-@@ -954,7 +971,7 @@ fun RowScope.BottomFloatingNavigationBarItem(
+@@ -955,7 +972,7 @@ fun RowScope.BottomFloatingNavigationBarItem(
                              BottomFloatingNavigationBarDefaults.IconSize
                          },
                      ),
