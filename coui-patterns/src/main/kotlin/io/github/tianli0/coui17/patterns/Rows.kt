@@ -39,21 +39,33 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.basic.BasicComponent
 import io.github.suqi8.coui.kmp.basic.Button
 import io.github.suqi8.coui.kmp.basic.ButtonDefaults
+import io.github.suqi8.coui.kmp.basic.CapsuleOutlineShape
 import io.github.suqi8.coui.kmp.basic.CardListPosition
 import io.github.suqi8.coui.kmp.basic.ExpandArrow
+import io.github.suqi8.coui.kmp.basic.GradientStrokeStyle
 import io.github.suqi8.coui.kmp.basic.Icon
+import io.github.suqi8.coui.kmp.basic.MaterialStrokeParams
+import io.github.suqi8.coui.kmp.basic.SpotLightDefaults
 import io.github.suqi8.coui.kmp.basic.Switch
 import io.github.suqi8.coui.kmp.basic.Text
 import io.github.suqi8.coui.kmp.basic.TextButton
+import io.github.suqi8.coui.kmp.basic.couiGlassSurface
+import io.github.suqi8.coui.kmp.basic.couiTouchMotion
+import io.github.suqi8.coui.kmp.basic.materialShadowEdge
+import io.github.suqi8.coui.kmp.blur.BlendColorEntry
+import io.github.suqi8.coui.kmp.blur.BlurBlendMode
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
+import io.github.suqi8.coui.kmp.squircle.isSquircleEnabled
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.COUIIndication
 
@@ -145,13 +157,14 @@ fun CollapsibleRow(
 }
 
 /**
- * A COUI17 header capsule: 32dp high (matching COUI-Kit `ChipTab` / `GlassChipDefaults.Height`),
- * opaque elevated surface with a crisp hairline rim and soft elevation shadow when floating over
- * scrolling content ([backdrop] non-null), so labels remain legible over any background.
+ * A COUI-Kit faithful header capsule (`ChipTab` / `TYPE_FRAMEWORK_CAPSULE_2` geometry, palette and
+ * luminous rim): 32dp high smooth capsule with readability-boosted ColorOS 17 frosted material
+ * (when floating over [LocalGlassBackdrop]) or COUI `CouiPresets` container fill, a runtime-shader
+ * luminous edge (`MaterialShadowEdge` `FrameworkCapsule2`), soft ambient shadow, and COUI touch
+ * motion for clickable action capsules.
  *
- * A state capsule ([dot] given) blends a soft semantic tint over the solid card fill with a
- * matching subtle border; an action capsule ([onClick]) carries an accent icon and COUI press
- * feedback.
+ * A state capsule ([dot] given) layers a clean semantic tint over the capsule surface so status
+ * pills remain vivid and unmistakable in both day and night modes.
  */
 @Composable
 fun InfoChip(
@@ -161,7 +174,7 @@ fun InfoChip(
     color: Color = COUITheme.colorScheme.onSurfaceSecondary,
     icon: ImageVector? = null,
     onClick: (() -> Unit)? = null,
-    /** Non-null when the chip floats over scrolling content (adds crisp elevation shadow & rim). */
+    /** Non-null when the chip floats over scrolling content (enables COUI frosted material, rim & shadow). */
     backdrop: Color? = null,
     /** Colour of an action capsule's icon. */
     accent: Color = COUITheme.colorScheme.primary,
@@ -173,32 +186,61 @@ fun InfoChip(
 ) {
     val scheme = COUITheme.colorScheme
     val dark = scheme.background.luminance() < 0.5f
-    val label = if (dot != null || onClick != null) scheme.onSurface else scheme.onSurface.copy(alpha = 0.80f)
-    val shape = RoundedCornerShape(50)
-    // Solid elevated card colour: opaque so scrolling text / code blocks never bleed through and
-    // muddy the capsule. In dark mode, lift slightly above surfaceContainer for crisp contrast.
-    val solidCard = if (dark) {
-        Color(0xFF2B2B2E)
-    } else {
-        scheme.surfaceContainer.compositeOver(pageContainerColor().compositeOver(scheme.background))
+    val squircle = isSquircleEnabled()
+    val shape = remember(squircle) { CapsuleOutlineShape(squircleEnabled = squircle) }
+    // COUI-Kit CouiChipTabDefaults.contentColor: 0xE6000000 (day) / 0xE6FFFFFF (night).
+    val label = when {
+        dot != null || onClick != null -> if (dark) Color(0xE6FFFFFF) else Color(0xE6000000)
+        else -> if (dark) Color(0xC7FFFFFF) else Color(0xB8000000)
     }
-    val fill = if (dot != null) {
-        dot.copy(alpha = if (dark) 0.22f else 0.13f).compositeOver(solidCard)
-    } else {
-        solidCard
-    }
-    val borderColor = when {
-        dot != null -> dot.copy(alpha = if (dark) 0.36f else 0.24f)
-        dark -> Color.White.copy(alpha = 0.14f)
+    // COUI-Kit CouiPresets container fill: crisp White (day) / #333333 (night).
+    val baseFill = if (dark) Color(0xFF333333) else Color.White
+    val semanticTint = dot?.copy(alpha = if (dark) 0.22f else 0.14f)
+    val fallbackFill = semanticTint?.compositeOver(baseFill) ?: baseFill
+    val fallbackRimColor = when {
+        dot != null -> dot.copy(alpha = if (dark) 0.40f else 0.26f)
+        dark -> Color.White.copy(alpha = 0.18f)
         else -> Color.Black.copy(alpha = 0.08f)
     }
+    val glassBackdrop = if (backdrop != null) LocalGlassBackdrop.current else null
+    // COUI-Kit CouiTopAppBarButtonDefaults.material readability-boosted dual-layer blend recipe.
+    val blendLayers = remember(dark, semanticTint) {
+        val base = if (dark) {
+            listOf(
+                BlendColorEntry(Color(0x80666666), BlurBlendMode.Overlay),
+                BlendColorEntry(Color(0xD92B2B2E), BlurBlendMode.Luminosity),
+            )
+        } else {
+            listOf(
+                BlendColorEntry(Color(0xA3666666), BlurBlendMode.ColorDodge),
+                BlendColorEntry(Color(0xD9FFFFFF), BlurBlendMode.Luminosity),
+            )
+        }
+        if (semanticTint != null) base + BlendColorEntry(semanticTint) else base
+    }
+    val surfaceModifier = Modifier
+        .couiGlassSurface(
+            backdrop = glassBackdrop,
+            shape = shape,
+            containerColor = fallbackFill,
+            fallback = Modifier.clip(shape).background(fallbackFill),
+            blurRadius = 18f,
+            blendColors = blendLayers,
+        )
+        .clip(shape)
+        .materialShadowEdge(
+            stroke = MaterialStrokeParams.frameworkCapsule2(dark),
+            fallback = Modifier.border(0.5.dp, fallbackRimColor, shape),
+            edgeStyle = GradientStrokeStyle.EDGE_STYLE_0,
+        )
     val shadowModifier = if (backdrop != null) {
+        // COUI-Kit CouiTopAppBarButtonDefaults.shadow: soft ambient lift.
         val shadow = remember(dark) {
             Shadow(
-                radius = 6.dp,
+                radius = 10.dp,
                 color = Color.Black,
-                offset = DpOffset(0.dp, 2.dp),
-                alpha = if (dark) 0.28f else 0.06f,
+                offset = DpOffset(0.dp, 3.dp),
+                alpha = if (dark) 0.28f else 0.08f,
             )
         }
         Modifier.dropShadow(shape, shadow)
@@ -206,20 +248,34 @@ fun InfoChip(
         Modifier
     }
     val interaction = remember { MutableInteractionSource() }
-    val indication = remember(scheme.onSurface, scheme.primary, shape) {
-        COUIIndication(color = scheme.onSurface, focusOutline = scheme.primary, shape = shape)
-    }
-    Row(
+    val rowModifier = if (onClick != null) {
         modifier
             .heightIn(min = 32.dp)
             .then(shadowModifier)
-            .clip(shape)
-            .background(fill)
-            .border(0.5.dp, borderColor, shape)
-            .then(if (onClick != null) Modifier.clickable(interactionSource = interaction, indication = indication, role = Role.Button, onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+            .couiTouchMotion(
+                surface = surfaceModifier,
+                enabled = true,
+                shape = shape,
+                lightParams = SpotLightDefaults.capsuleParams2(dark),
+                consumeDrag = false,
+            )
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp)
+    } else {
+        modifier
+            .heightIn(min = 32.dp)
+            .then(shadowModifier)
+            .then(surfaceModifier)
+            .padding(horizontal = 12.dp)
+    }
+    val chipTextStyle = remember {
+        androidx.compose.ui.text.TextStyle(
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+            platformStyle = PlatformTextStyle(includeFontPadding = false),
+        )
+    }
+    Row(rowModifier, verticalAlignment = Alignment.CenterVertically) {
         if (leading != null) {
             leading()
             Spacer(Modifier.size(6.dp))
@@ -233,8 +289,7 @@ fun InfoChip(
         }
         Text(
             text,
-            style = COUITheme.textStyles.footnote1,
-            fontWeight = FontWeight.Medium,
+            style = chipTextStyle,
             color = label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
