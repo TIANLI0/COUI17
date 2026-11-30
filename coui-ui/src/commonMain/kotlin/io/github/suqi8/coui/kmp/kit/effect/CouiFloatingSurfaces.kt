@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
@@ -98,11 +99,7 @@ internal class CouiFloatingRenderer private constructor(internal val surfaceCoun
         RuntimeShader(couiFloatingStandaloneShader())
     }
     internal val causticShaders = List(surfaceCount) { RuntimeShader(CouiCausticShader) }
-    internal val directCausticShaders = if (preferFastAnimatingFloatingSurfaces) {
-        List(surfaceCount) { RuntimeShader(CouiCausticDirectShader) }
-    } else {
-        emptyList()
-    }
+    internal val directCausticShaders = List(surfaceCount) { RuntimeShader(CouiCausticDirectShader) }
     internal val shadowRenderer = CouiShadowRenderer(surfaceCount)
     internal val destinationEffect: RenderEffect = RuntimeShader(
         "uniform shader image; half4 main(float2 p) { return image.eval(p); }",
@@ -250,6 +247,7 @@ private fun Modifier.floatingSurfaces(
     val shadowRecordKeys = remember(renderer) { arrayOfNulls<ShadowRecordKey>(renderer.surfaceCount) }
     val causticLayers = List(renderer.surfaceCount) { rememberGraphicsLayer() }
     val materialLayers = List(renderer.surfaceCount) { rememberGraphicsLayer() }
+    val materialBlurLayers = List(renderer.surfaceCount) { rememberGraphicsLayer() }
     val resolvedForegroundComposition = foregroundComposition || backdrop == null || !backdrop.hasContent
     // Capsule outline depends only on pixel size; retain only the active outline per slot without accumulating animation history.
     val capsuleOutlines = remember(renderer) {
@@ -267,6 +265,35 @@ private fun Modifier.floatingSurfaces(
                     secondColor = material.secondColor,
                     secondBlendMode = material.secondBlendMode,
                 )
+            }
+        }
+    }
+    // On Android API 31+ where RenderEffect has no Skia ImageFilter.makeMatrixTransform, downscale
+    // large Mirror blurs into a 0.5x/0.25x offscreen GraphicsLayer before upscaling into the
+    // full-resolution rim/glow RuntimeShader — matching Skiko's downscale bands while keeping the
+    // pill contour and specular edge razor-sharp.
+    val downscaledMaterialInputs = remember(materials, renderEffectSupported) {
+        if (!renderEffectSupported || !useDownscaledBackdropBlurLayer) {
+            emptyList()
+        } else {
+            materials.map { material ->
+                val sigma = if (material.blurRadius > 0f) material.blurRadius * 0.57735f + 0.5f else 0f
+                if (sigma < 8f) {
+                    null
+                } else {
+                    val scale = if (sigma >= 12f) 0.25f else 0.5f
+                    val scaledRadius = ((sigma * scale - 0.5f) / 0.57735f).coerceAtLeast(0.5f)
+                    DownscaledMaterialInput(
+                        scale = scale,
+                        effect = createFloatingMaterialInputEffect(
+                            blurRadius = scaledRadius,
+                            firstColor = material.firstColor,
+                            firstBlendMode = material.firstBlendMode,
+                            secondColor = material.secondColor,
+                            secondBlendMode = material.secondBlendMode,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -302,6 +329,8 @@ private fun Modifier.floatingSurfaces(
                 crop: Rect,
                 blendMode: BlendMode = BlendMode.Src,
                 includePrefix: Boolean = true,
+                downscaledBlurLayer: GraphicsLayer? = null,
+                downscaledBlurScale: Float = 1f,
                 effect: (Rect) -> RenderEffect,
             ) {
                 val clipped = crop.intersect(viewport)
@@ -315,7 +344,15 @@ private fun Modifier.floatingSurfaces(
                 // Full patch uses Src; separated transparent foreground only uses SrcOver.
                 layer.blendMode = blendMode
                 layer.renderEffect = effect(bounds)
-                patches.add(FloatingPatch(layer, bounds, if (includePrefix) commands.toList() else emptyList()))
+                patches.add(
+                    FloatingPatch(
+                        layer = layer,
+                        bounds = bounds,
+                        prefix = if (includePrefix) commands.toList() else emptyList(),
+                        downscaledBlurLayer = downscaledBlurLayer,
+                        downscaledBlurScale = downscaledBlurScale,
+                    ),
+                )
                 commands.add(layer)
             }
             val outlines = nodes.mapIndexed { index, node ->
@@ -397,7 +434,7 @@ private fun Modifier.floatingSurfaces(
                                 node.bounds.width + shadow.layout.right,
                                 node.bounds.height + shadow.layout.bottom,
                             )
-                            if (preferFastAnimatingFloatingSurfaces && resolvedForegroundComposition) {
+                            if (resolvedForegroundComposition) {
                                 val clipped = node.mapRect(optical).intersect(viewport)
                                 if (clipped.width > 0f && clipped.height > 0f) {
                                     val bounds = Rect(floor(clipped.left), floor(clipped.top), ceil(clipped.right), ceil(clipped.bottom))
@@ -470,11 +507,22 @@ private fun Modifier.floatingSurfaces(
                 group.forEach { index ->
                     val node = nodes[index]
                     val material = materials[index]
+                    val downscaledInput = if (resolvedForegroundComposition) downscaledMaterialInputs.getOrNull(index) else null
+                    val blurLayerForPatch = if (downscaledInput != null) {
+                        materialBlurLayers[index].apply {
+                            compositingStrategy = CompositingStrategy.Offscreen
+                            renderEffect = downscaledInput.effect
+                        }
+                    } else {
+                        null
+                    }
                     appendPatch(
                         materialLayers[index],
                         node.materialRect(material.extension),
                         blendMode = if (resolvedForegroundComposition) BlendMode.SrcOver else BlendMode.Src,
                         includePrefix = !resolvedForegroundComposition,
+                        downscaledBlurLayer = blurLayerForPatch,
+                        downscaledBlurScale = downscaledInput?.scale ?: 1f,
                     ) { bounds ->
                         val height = bounds.height
                         val origin = bounds.topLeft
@@ -500,10 +548,10 @@ private fun Modifier.floatingSurfaces(
                             val pre12 = floatingPair(balls[0], balls[1], 4f * density)
                             val pre13 = floatingPair(balls[0], balls[2], 4f * density)
                             val pre23 = floatingPair(balls[1], balls[2], 4f * density)
-                            val metaballActive = !preferFastAnimatingFloatingSurfaces ||
+                            val metaballActive =
                                 pre12[20] > 1e-6f || pre12[18] > 0f ||
-                                pre13[20] > 1e-6f || pre13[18] > 0f ||
-                                pre23[20] > 1e-6f || pre23[18] > 0f
+                                    pre13[20] > 1e-6f || pre13[18] > 0f ||
+                                    pre23[20] > 1e-6f || pre23[18] > 0f
                             if (!metaballActive) {
                                 // When every neighbour sits beyond fusion range, the standalone shader
                                 // produces mathematically identical pixels without 3-ball SDF/blendPair ALU.
@@ -551,10 +599,12 @@ private fun Modifier.floatingSurfaces(
                         shader.setFloatUniform("u_shadowShapeCtxArray", floatingShadowShapeContext(ball, glow))
                         shader.setColorUniform("u_color", Color.Transparent)
                         shader.setColorUniform("u_themeTint", material.themeTint)
-                        val effect = createChainRenderEffect(
-                            shader.asComposeRenderEffect("u_originShader"),
-                            materialInputs[index],
-                        )
+                        val shaderEffect = shader.asComposeRenderEffect("u_originShader")
+                        val effect = if (downscaledInput != null) {
+                            shaderEffect
+                        } else {
+                            createChainRenderEffect(shaderEffect, materialInputs[index])
+                        }
                         // Separate material foreground from full background so the material patch margin does not overwrite destination.
                         // shortcut: sampling source excludes sibling foregrounds; strict overlap lighting would require full destination order.
                         if (resolvedForegroundComposition) {
@@ -638,12 +688,37 @@ private fun Modifier.floatingSurfaces(
                     }
                 }
                 patches.forEach { patch ->
-                    patch.layer.record(size = IntSize(patch.bounds.width.toInt(), patch.bounds.height.toInt())) {
-                        translate(-patch.bounds.left, -patch.bounds.top) {
-                            if (backdrop != null && backdrop.hasContent) {
-                                backdrop.draw(this, target)
+                    val downscaledBlur = patch.downscaledBlurLayer
+                    if (downscaledBlur != null && patch.downscaledBlurScale < 1f) {
+                        val blurW = ceil(patch.bounds.width * patch.downscaledBlurScale).toInt().coerceAtLeast(1)
+                        val blurH = ceil(patch.bounds.height * patch.downscaledBlurScale).toInt().coerceAtLeast(1)
+                        val sx = blurW / patch.bounds.width
+                        val sy = blurH / patch.bounds.height
+                        downscaledBlur.setRectOutline(Offset.Zero, Size(blurW.toFloat(), blurH.toFloat()))
+                        downscaledBlur.clip = true
+                        downscaledBlur.record(size = IntSize(blurW, blurH)) {
+                            scale(sx, sy, Offset.Zero) {
+                                translate(-patch.bounds.left, -patch.bounds.top) {
+                                    if (backdrop != null && backdrop.hasContent) {
+                                        backdrop.draw(this, target)
+                                    }
+                                    patch.prefix.forEach { drawLayer(it) }
+                                }
                             }
-                            patch.prefix.forEach { drawLayer(it) }
+                        }
+                        patch.layer.record(size = IntSize(patch.bounds.width.toInt(), patch.bounds.height.toInt())) {
+                            scale(1f / sx, 1f / sy, Offset.Zero) {
+                                drawLayer(downscaledBlur)
+                            }
+                        }
+                    } else {
+                        patch.layer.record(size = IntSize(patch.bounds.width.toInt(), patch.bounds.height.toInt())) {
+                            translate(-patch.bounds.left, -patch.bounds.top) {
+                                if (backdrop != null && backdrop.hasContent) {
+                                    backdrop.draw(this, target)
+                                }
+                                patch.prefix.forEach { drawLayer(it) }
+                            }
                         }
                     }
                 }
@@ -675,7 +750,18 @@ private fun Modifier.floatingSurfaces(
     }
 }
 
-private data class FloatingPatch(val layer: GraphicsLayer, val bounds: Rect, val prefix: List<GraphicsLayer>)
+private data class FloatingPatch(
+    val layer: GraphicsLayer,
+    val bounds: Rect,
+    val prefix: List<GraphicsLayer>,
+    val downscaledBlurLayer: GraphicsLayer? = null,
+    val downscaledBlurScale: Float = 1f,
+)
+
+private data class DownscaledMaterialInput(
+    val scale: Float,
+    val effect: RenderEffect,
+)
 
 private data class DirectCausticPatch(
     val layer: GraphicsLayer,

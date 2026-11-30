@@ -24,7 +24,13 @@ import androidx.compose.ui.unit.LayoutDirection
  * because `DST_OUT` can only erase what it is composited against.
  */
 internal fun Modifier.scrollEdgeFade(scrollState: ScrollState, fadeWidth: Dp): Modifier = this
-    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .graphicsLayer {
+        compositingStrategy = if (scrollState.maxValue > 0) {
+            CompositingStrategy.Offscreen
+        } else {
+            CompositingStrategy.Auto
+        }
+    }
     .drawWithContent {
         drawContent()
         if (scrollState.maxValue <= 0) return@drawWithContent

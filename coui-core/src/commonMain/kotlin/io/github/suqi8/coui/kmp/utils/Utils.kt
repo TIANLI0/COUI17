@@ -24,7 +24,14 @@ enum class Platform {
 expect fun platform(): Platform
 
 /**
- * Returns the rounded corner of the current device.
+ * Returns the rounded corner radius of the current device display.
+ *
+ * - Android reads the `android.view.RoundedCorner` window-insets API (API 31+, bottom-left corner),
+ *   falling back to the framework `rounded_corner_radius_bottom` dimen, then to `0.dp`.
+ * - iOS / iPadOS reads the current host window's `UIScreen` display corner radius in points
+ *   (falling back to the active foreground window scene's screen, then `UIScreen.mainScreen`),
+ *   returning `0.dp` on flat-corner displays or external monitors.
+ * - Desktop, macOS, and Web return `0.dp`.
  */
 @Composable
 expect fun getRoundedCorner(): Dp

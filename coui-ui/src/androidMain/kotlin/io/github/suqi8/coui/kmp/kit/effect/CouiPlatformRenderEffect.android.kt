@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.toArgb
 import io.github.suqi8.coui.kmp.shader.RuntimeShader
 import io.github.suqi8.coui.kmp.shader.asAndroidRuntimeShader
+import kotlin.math.round
+import kotlin.math.roundToInt
 import android.graphics.BlendMode as AndroidBlendMode
 import android.graphics.RenderEffect as AndroidRenderEffect
 
@@ -35,6 +37,8 @@ internal actual val isAgslEs3Supported: Boolean = true
 
 internal actual val preferFastAnimatingFloatingSurfaces: Boolean = false
 
+internal actual val useDownscaledBackdropBlurLayer: Boolean = true
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal actual fun RuntimeShader.asComposeRenderEffect(inputUniformName: String): RenderEffect = AndroidRenderEffect.createRuntimeShaderEffect(
     asAndroidRuntimeShader(),
@@ -51,6 +55,33 @@ internal actual fun createBlurRenderEffect(
     radiusY,
     edgeTreatment.toAndroidTileMode(),
 ).asComposeRenderEffect()
+
+private const val ANDROID_BACKDROP_BLUR_CACHE_MAX_SIZE = 64
+private val androidBackdropBlurCache = HashMap<Int, RenderEffect>(ANDROID_BACKDROP_BLUR_CACHE_MAX_SIZE)
+
+@RequiresApi(Build.VERSION_CODES.S)
+internal actual fun createBackdropBlurRenderEffect(radiusPx: Float): RenderEffect {
+    if (!radiusPx.isFinite() || radiusPx <= 0f) {
+        return createOffsetRenderEffect(0f, 0f)
+    }
+    val quantized = when {
+        radiusPx >= 16f -> round(radiusPx / 2f) * 2f
+        radiusPx >= 8f -> round(radiusPx)
+        else -> round(radiusPx * 2f) / 2f
+    }.coerceAtLeast(0.5f)
+    val key = (quantized * 2f).roundToInt()
+    androidBackdropBlurCache[key]?.let { return it }
+    val created = AndroidRenderEffect.createBlurEffect(
+        quantized,
+        quantized,
+        Shader.TileMode.CLAMP,
+    ).asComposeRenderEffect()
+    if (androidBackdropBlurCache.size >= ANDROID_BACKDROP_BLUR_CACHE_MAX_SIZE) {
+        androidBackdropBlurCache.clear()
+    }
+    androidBackdropBlurCache[key] = created
+    return created
+}
 
 @RequiresApi(Build.VERSION_CODES.S)
 internal actual fun createChainRenderEffect(outer: RenderEffect, inner: RenderEffect): RenderEffect = AndroidRenderEffect.createChainEffect(

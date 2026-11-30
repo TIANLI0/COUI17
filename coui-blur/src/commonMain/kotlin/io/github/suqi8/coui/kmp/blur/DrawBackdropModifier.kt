@@ -1038,10 +1038,11 @@ private class DrawBackdropNode(
                 sharpBandSize = IntSize.Zero
                 sharpOverlayDownscale = 1
             } else {
-                // On 3x Retina Skiko/iOS displays, rendering the clear-end loop-blur handoff at
-                // 0.5x (1.5x logical Retina) cuts band pixels 4x and loop taps 2x (~8x lower GPU
-                // cost) while keeping Android and 1x/2x desktop renders untouched at 1x.
-                val ds = if (useUnifiedBlurShader && scope.density >= 2.5f) 2 else 1
+                // On >=2x high-DPI displays (iPad Pro 2x Retina, iPhone 3x Retina, and Android
+                // 2x-4x devices), rendering the clear-end loop-blur handoff at 0.5x cuts band
+                // pixels 4x and loop taps 2x (~8x lower GPU cost) while keeping 1x desktop renders
+                // untouched at 1x.
+                val ds = if (scope.density >= 2.0f) 2 else 1
                 val left = if (ds > 1) (floor(band.left).toInt() / ds) * ds else floor(band.left).toInt()
                 val top = if (ds > 1) (floor(band.top).toInt() / ds) * ds else floor(band.top).toInt()
                 val fullBandW = (ceil(band.right).toInt() - left).coerceAtLeast(ds)

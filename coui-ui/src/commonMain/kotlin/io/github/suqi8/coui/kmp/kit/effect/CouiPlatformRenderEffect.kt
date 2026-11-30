@@ -50,6 +50,21 @@ internal expect fun createBlurRenderEffect(
     edgeTreatment: TileMode = TileMode.Clamp,
 ): RenderEffect
 
+/**
+ * True on platforms where fullscreen `RenderEffect` blur runs at full viewport resolution unless
+ * routed through a downscaled offscreen `GraphicsLayer` (Android). On Skiko/iOS,
+ * [createBackdropBlurRenderEffect] already downscales inside the Skia `ImageFilter` graph.
+ */
+internal expect val useDownscaledBackdropBlurLayer: Boolean
+
+/**
+ * Creates a clamped fullscreen backdrop blur [RenderEffect] optimized for animating radii (such as
+ * predictive-back or card-expand transitions). On Skiko/Metal, large radii downscale and quantize
+ * into cached buckets so animations stay 120Hz without compiling dozens of Metal PSOs; on Android
+ * API 31+, radii are quantized and cached to avoid per-frame JNI `RenderEffect` allocation.
+ */
+internal expect fun createBackdropBlurRenderEffect(radiusPx: Float): RenderEffect
+
 /** Chains [outer] after [inner] into a single [RenderEffect]. */
 internal expect fun createChainRenderEffect(outer: RenderEffect, inner: RenderEffect): RenderEffect
 
