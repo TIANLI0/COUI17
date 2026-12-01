@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
+import io.github.suqi8.coui.kmp.blur.damageBoundary
 import io.github.suqi8.coui.kmp.core.ExperimentalCOUIApi
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.abs
@@ -76,7 +77,9 @@ fun LinearProgressIndicator(
             modifier = modifier
                 .semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }
                 .fillMaxWidth()
-                .height(height),
+                .height(height)
+                // Redraws every frame while shown; keep it from re-rendering the blur surfaces.
+                .damageBoundary(overflow = 1.dp),
         ) {
             drawRoundRect(
                 color = currentBackgroundColor,
@@ -274,7 +277,9 @@ private fun CircularProgressIndicatorBody(
         Canvas(
             modifier = modifier
                 .semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }
-                .size(size),
+                .size(size)
+                // Redraws every frame while shown; keep it from re-rendering the blur surfaces.
+                .damageBoundary(overflow = 1.dp),
         ) {
             val strokeWidthPx = strokeWidth.toPx()
             val radius = (size.toPx() - strokeWidthPx) / 2
@@ -400,7 +405,11 @@ fun RotatingProgressIndicator(
     Canvas(
         modifier = modifier
             .semantics { progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate }
-            .size(size),
+            .size(size)
+            // It redraws every frame for as long as it is shown: keep that from re-rendering the
+            // window and every blur surface over the page. The ring may reach half a stroke past
+            // the box (ringDiameter == size).
+            .damageBoundary(overflow = strokeWidth),
     ) {
         drawRotatingSpinner(
             cycle = cycle,

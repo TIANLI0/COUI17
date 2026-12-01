@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Spinners and indeterminate progress bars inside a page recorded by a `LayerBackdrop` no longer
+  re-render every blur surface over the page on each animation frame (patch 0030,
+  `Modifier.damageBoundary`); only a surface whose sampled area contains the indicator updates.
+
 - Synced to upstream `0b3ddb9` (18 commits from `a5c173e`): a ColorOS 17 capsule toast
   (`ToastHost` / `rememberToastHostState` / `Toast`), stacked system-bar styling
   (`CouiSystemBarsEffect`, installed by `COUITheme`), a veil over glass buttons in app bars,

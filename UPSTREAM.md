@@ -286,6 +286,19 @@ and the status bar instead of butting against it.
 The search field's end padding follows the edit-state spring, whose bounce can carry it below
 zero; it is clamped at 0dp so Compose never receives a negative padding.
 
+### 0030 — damage boundary for self-redrawing indicators
+
+`Modifier.damageBoundary(overflow)` (new, `coui-blur`) draws the rest of its chain inside a render
+node that clips to its bounds, around a layer that takes the redraws. A `LayerBackdrop` draws the
+page it records again inside every glass surface, so each render node in the page is met several
+times per frame; HWUI then hands an animating node's parent unbounded damage, and no Compose layer
+clips it (they clip through an outline, which HWUI ignores for damage). One spinner in a recorded
+page therefore re-rendered every blur surface over that page on each frame. `RotatingProgressIndicator`
+and the indeterminate `LinearProgressIndicator` / `CircularProgressIndicator` use the boundary, so a
+spinner now only updates the surfaces whose sampled area contains it. Nothing draws differently: the
+clip lies `overflow` outside the bounds (a stroke's width for the rotating spinner, whose ring may
+reach half a stroke past its box), and without a hardware canvas the content draws directly.
+
 **Every change to the upstream-owned paths must be a patch here.** The sync replaces those paths
 wholesale, so an edit made directly to them is reverted by the next sync. `tools/check_patches.py`
 rebuilds upstream at `UPSTREAM_SHA` plus the patches and fails on any difference; CI runs it on
