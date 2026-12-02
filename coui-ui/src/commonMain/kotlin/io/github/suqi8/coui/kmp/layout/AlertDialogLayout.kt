@@ -93,6 +93,7 @@ internal fun AlertDialogContentLayout(
     onNeutral: (() -> Unit)? = null,
     recommendedButton: AlertDialogButton? = null,
     dangerButton: AlertDialogButton? = null,
+    filledDangerButton: Boolean = false,
     style: AlertDialogStyle = AlertDialogStyle.Center,
     colors: AlertDialogColors = AlertDialogDefaults.alertDialogColors(),
     enableWindowDim: Boolean = true,
@@ -224,7 +225,11 @@ internal fun AlertDialogContentLayout(
                 },
             ),
             colors = buttonColors ?: DialogButtonBarDefaults.buttonColors(),
-            recommendColors = if (dangerButton != null) DialogButtonBarDefaults.dangerButtonColors() else recommendColors,
+            recommendColors = when {
+                dangerButton == null -> recommendColors
+                filledDangerButton -> DialogButtonBarDefaults.dangerFilledButtonColors()
+                else -> DialogButtonBarDefaults.dangerButtonColors()
+            },
         )
     }
 }

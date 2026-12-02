@@ -299,6 +299,14 @@ spinner now only updates the surfaces whose sampled area contains it. Nothing dr
 clip lies `overflow` outside the bounds (a stroke's width for the rotating spinner, whose ring may
 reach half a stroke past its box), and without a hardware canvas the content draws directly.
 
+### 0031 — filled danger dialog button
+
+`WindowAlertDialog(filledDangerButton = true)` draws its `dangerButton` as a red filled capsule with
+a white label (`DialogButtonBarDefaults.dangerFilledButtonColors()`, the recommend tier in
+`DangerTextColor`) instead of the red label on the translucent capsule. Off by default, so the
+ColorOS look stays the default; `coui-patterns`' `ConfirmDialog(destructive = true)` turns it on,
+since a red label alone read as text rather than as the button to press.
+
 **Every change to the upstream-owned paths must be a patch here.** The sync replaces those paths
 wholesale, so an edit made directly to them is reverted by the next sync. `tools/check_patches.py`
 rebuilds upstream at `UPSTREAM_SHA` plus the patches and fails on any difference; CI runs it on

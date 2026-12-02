@@ -804,4 +804,17 @@ object DialogButtonBarDefaults {
         textColor = DangerTextColor,
         disabledTextColor = DangerDisabledTextColor,
     )
+
+    /**
+     * The colours of a destructive action drawn as a filled capsule: [DangerTextColor] as the fill
+     * with a white label, the recommend tier's shape in red. For confirmations where the red label
+     * alone ([dangerButtonColors]) reads as text rather than as the button to press.
+     */
+    @Composable
+    fun dangerFilledButtonColors(): TextButtonColors = ButtonDefaults.textButtonColorsPrimary(
+        color = DangerTextColor,
+        disabledColor = DangerDisabledTextColor,
+        textColor = Color.White,
+        disabledTextColor = Color.White.copy(alpha = 0.6f),
+    )
 }

@@ -54,6 +54,8 @@ import io.github.suqi8.coui.kmp.utils.rememberHostWindowBackdrop
  * @param dangerButton The action that deletes or discards something; its capsule keeps the
  *   translucent fill and takes the red label (`color_delete_alert_dialog_button_warning_color`),
  *   as Files' delete confirmation does. Takes precedence over [recommendedButton].
+ * @param filledDangerButton Draw [dangerButton] as a red filled capsule with a white label instead
+ *   of the red label on the translucent capsule, so the action reads as a button at a glance.
  * @param colors The [AlertDialogColors] of the title, message and panel.
  * @param enableWindowDim Whether to enable window dimming when the dialog is shown.
  * @param onDismissFinished The callback when the [WindowAlertDialog] is completely dismissed.
@@ -84,6 +86,7 @@ fun WindowAlertDialog(
     cornerRadius: Dp? = null,
     maxWidth: Dp = AlertDialogDefaults.MaxWidth,
     dangerButton: AlertDialogButton? = null,
+    filledDangerButton: Boolean = false,
     content: (@Composable () -> Unit)? = null,
 ) {
     val statusBarsPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -123,6 +126,7 @@ fun WindowAlertDialog(
         onNeutral = onNeutral,
         recommendedButton = recommendedButton,
         dangerButton = dangerButton,
+        filledDangerButton = filledDangerButton,
         style = style,
         colors = colors,
         enableWindowDim = enableWindowDim,

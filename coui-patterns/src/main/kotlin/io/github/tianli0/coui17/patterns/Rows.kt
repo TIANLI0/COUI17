@@ -122,6 +122,8 @@ fun CollapsibleRow(
     titleMaxLines: Int = 1,
     subtitleMaxLines: Int = 1,
     showArrow: Boolean = true,
+    /** Applied to the title text only (e.g. [shimmer] while what the row names is in progress). */
+    titleModifier: Modifier = Modifier,
     trailing: @Composable RowScope.() -> Unit = {},
 ) {
     val labels = LocalExpandStateLabels.current
@@ -145,7 +147,7 @@ fun CollapsibleRow(
         ) { Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(18.dp)) }
         Spacer(Modifier.size(10.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = COUITheme.textStyles.body2, color = titleColor, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis)
+            Text(title, style = COUITheme.textStyles.body2, color = titleColor, maxLines = titleMaxLines, overflow = TextOverflow.Ellipsis, modifier = titleModifier)
             if (!subtitle.isNullOrBlank()) {
                 Text(subtitle, style = COUITheme.textStyles.footnote2, color = COUITheme.colorScheme.onSurfaceVariantSummary, maxLines = subtitleMaxLines, overflow = TextOverflow.Ellipsis)
             }
@@ -183,6 +185,8 @@ fun InfoChip(
      * something is running (an hourglass turning over). About 15dp, tinted by the caller.
      */
     leading: (@Composable () -> Unit)? = null,
+    /** The [dot] breathes ([PulseDot]): the state it names is ongoing ("running"). */
+    pulse: Boolean = false,
 ) {
     val scheme = COUITheme.colorScheme
     val dark = scheme.background.luminance() < 0.5f
@@ -280,7 +284,7 @@ fun InfoChip(
             leading()
             Spacer(Modifier.size(6.dp))
         } else if (dot != null) {
-            StatusDot(dot, size = 7.dp)
+            PulseDot(dot, active = pulse, size = 7.dp)
             Spacer(Modifier.size(6.dp))
         }
         if (leading == null && icon != null) {

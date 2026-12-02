@@ -70,6 +70,10 @@ data class SheetConfirm(val text: String, val enabled: Boolean = true, val testT
  * out), the centred [title], and — for a form — [confirm] as an accent capsule, which stays in view
  * while the keyboard is open. A panel that asks for a decision ends with [SheetButtons] instead.
  * Loose text inside uses [PageDefaults.TextGutter].
+ *
+ * Set [fullHeight] for a form whose content changes with a choice inside it (tabs, a folding
+ * section): the panel then always takes the maximum height instead of wrapping its content, so
+ * switching does not make its top edge jump.
  */
 @Composable
 fun PanelSheet(
@@ -80,6 +84,7 @@ fun PanelSheet(
     confirm: SheetConfirm? = null,
     endAction: (@Composable () -> Unit)? = null,
     imePadding: Boolean = true,
+    fullHeight: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     @OptIn(ExperimentalLayoutApi::class)
@@ -105,6 +110,7 @@ fun PanelSheet(
         defaultWindowInsetsPadding = imePadding,
         panelPaddingBottom = navBottom,
         headerBottomPadding = 8.dp,
+        showInMaxHeight = fullHeight,
         onDismissRequest = onDismissRequest,
     ) {
         Column(Modifier.fillMaxWidth()) {
@@ -177,8 +183,9 @@ fun FullScreenDialog(onDismissRequest: () -> Unit, content: @Composable () -> Un
 
 /**
  * The COUI17 confirmation for a write: title, one message, cancel | confirm. [content] adds detail
- * under the message (what exactly will change). Set [destructive] when confirming deletes or
- * discards something: the confirm label turns red, as in ColorOS Files. On phones it sits at the bottom edge and slides up,
+ * under the message (what exactly will change). The confirm action is the filled accent capsule;
+ * set [destructive] when confirming deletes or discards something: the capsule is filled red
+ * instead, so the action still reads as the button to press. On phones it sits at the bottom edge and slides up,
  * as ColorOS 17's own confirmations do (`AlertDialogStyle.Bottom`); from a 480dp smallest window
  * side it is centred.
  */
@@ -203,7 +210,9 @@ fun ConfirmDialog(
         confirmText = confirmText,
         cancelText = cancelText,
         style = AlertDialogStyle.Bottom,
+        recommendedButton = AlertDialogButton.Positive,
         dangerButton = if (destructive) AlertDialogButton.Positive else null,
+        filledDangerButton = true,
         content = content,
     )
 }
@@ -242,7 +251,8 @@ fun FormDialog(
             }
             DialogButtonBar(
                 negative = DialogButtonBarAction(text = cancelText, onClick = onDismiss),
-                positive = DialogButtonBarAction(text = confirmText, enabled = confirmEnabled, onClick = onConfirm),
+                // The confirming action is the filled accent capsule, as in [ConfirmDialog].
+                positive = DialogButtonBarAction(text = confirmText, enabled = confirmEnabled, onClick = onConfirm, recommended = true),
             )
         }
     }
@@ -354,6 +364,7 @@ fun <T> ChoiceDialog(
                     DialogButtonBarAction(
                         text = label,
                         enabled = draft != null,
+                        recommended = true,
                         onClick = {
                             draft?.let(onSelect)
                             onDismiss()
