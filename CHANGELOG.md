@@ -8,8 +8,9 @@
   `DialogButtonBarDefaults.dangerFilledButtonColors()`).
 - `PanelSheet(fullHeight = true)`: the panel always takes its maximum height, for forms whose
   content changes with a choice inside them.
-- `Modifier.shimmer(active)` (a light band sweeping across a "working…" label) and `PulseDot` (a
-  status dot that breathes while active), both animated in the draw phase inside a damage boundary.
+- `Modifier.shimmer(active)`: a pale band wipes through a label's letters, 1.6 s a sweep with no rest
+  (`ShimmerDefaults`, after Happy's shimmer, slopus/happy, MIT); animated in the draw phase inside a
+  damage boundary. `InfoChip(working = true)` sweeps its label.
 
 - Spinners and indeterminate progress bars inside a page recorded by a `LayerBackdrop` no longer
   re-render every blur surface over the page on each animation frame (patch 0030,

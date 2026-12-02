@@ -185,8 +185,8 @@ fun InfoChip(
      * something is running (an hourglass turning over). About 15dp, tinted by the caller.
      */
     leading: (@Composable () -> Unit)? = null,
-    /** The [dot] breathes ([PulseDot]): the state it names is ongoing ("running"). */
-    pulse: Boolean = false,
+    /** The state the chip names is work going on ("busy"): its label [shimmer]s. */
+    working: Boolean = false,
 ) {
     val scheme = COUITheme.colorScheme
     val dark = scheme.background.luminance() < 0.5f
@@ -284,7 +284,7 @@ fun InfoChip(
             leading()
             Spacer(Modifier.size(6.dp))
         } else if (dot != null) {
-            PulseDot(dot, active = pulse, size = 7.dp)
+            StatusDot(dot, size = 7.dp)
             Spacer(Modifier.size(6.dp))
         }
         if (leading == null && icon != null) {
@@ -297,6 +297,7 @@ fun InfoChip(
             color = label,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.shimmer(working, ShimmerDefaults.sheen(label, fallbackFill)),
         )
     }
 }
