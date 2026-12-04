@@ -39,6 +39,10 @@ internal actual val preferFastAnimatingFloatingSurfaces: Boolean = false
 
 internal actual val useDownscaledBackdropBlurLayer: Boolean = true
 
+internal actual val useSharedTopStripBackdropLayer: Boolean = true
+
+internal actual val useDownscaledFloatingMaterialInputLayer: Boolean = true
+
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal actual fun RuntimeShader.asComposeRenderEffect(inputUniformName: String): RenderEffect = AndroidRenderEffect.createRuntimeShaderEffect(
     asAndroidRuntimeShader(),
@@ -82,6 +86,9 @@ internal actual fun createBackdropBlurRenderEffect(radiusPx: Float): RenderEffec
     androidBackdropBlurCache[key] = created
     return created
 }
+
+@RequiresApi(Build.VERSION_CODES.S)
+internal actual fun createDirectBackdropBlurRenderEffect(radiusPx: Float): RenderEffect = createBackdropBlurRenderEffect(radiusPx)
 
 @RequiresApi(Build.VERSION_CODES.S)
 internal actual fun createChainRenderEffect(outer: RenderEffect, inner: RenderEffect): RenderEffect = AndroidRenderEffect.createChainEffect(

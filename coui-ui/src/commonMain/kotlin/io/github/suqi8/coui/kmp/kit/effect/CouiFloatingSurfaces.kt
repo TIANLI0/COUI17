@@ -273,7 +273,7 @@ private fun Modifier.floatingSurfaces(
     // full-resolution rim/glow RuntimeShader — matching Skiko's downscale bands while keeping the
     // pill contour and specular edge razor-sharp.
     val downscaledMaterialInputs = remember(materials, renderEffectSupported) {
-        if (!renderEffectSupported || !useDownscaledBackdropBlurLayer) {
+        if (!renderEffectSupported || !useDownscaledFloatingMaterialInputLayer) {
             emptyList()
         } else {
             materials.map { material ->

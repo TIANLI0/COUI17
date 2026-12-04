@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.kit.effect.createBackdropBlurRenderEffect
+import io.github.suqi8.coui.kmp.kit.effect.createDirectBackdropBlurRenderEffect
 import io.github.suqi8.coui.kmp.kit.effect.isKitRenderEffectSupported
 import io.github.suqi8.coui.kmp.kit.effect.useDownscaledBackdropBlurLayer
 import kotlin.math.roundToInt
@@ -412,7 +413,7 @@ internal fun Modifier.cardExpandDownscaledBackdrop(
             val scaledH = (size.height * downscale).roundToInt().coerceAtLeast(1)
             val sx = scaledW / size.width
             val sy = scaledH / size.height
-            val targetEffect = createBackdropBlurRenderEffect(blurRadiusPx * ((sx + sy) * 0.5f))
+            val targetEffect = createDirectBackdropBlurRenderEffect(blurRadiusPx * ((sx + sy) * 0.5f))
             blurLayer.setRectOutline(Offset.Zero, Size(scaledW.toFloat(), scaledH.toFloat()))
             blurLayer.clip = true
             if (blurLayer.renderEffect != targetEffect) {
