@@ -223,6 +223,8 @@ fun rememberSwipeRevealState(initiallyRevealed: Boolean = false): SwipeRevealSta
  *   floating squircle action buttons and critically damped settle physics.
  * - [SwipeRevealDefaults.circleActionStyle]: COUI-Kit droplet style with compact `44.dp` circular
  *   action buttons (`22.dp` radius) centered vertically.
+ * - [SwipeRevealDefaults.largeActionStyle]: tall and wide `60.dp × 68.dp` centered squircle action
+ *   buttons matching notification button proportions without notification glass/top-alignment.
  * - [SwipeRevealDefaults.roundRectActionStyle]: upstream COUI 17 `SwipeActionItem` RoundRect style
  *   (`68.dp` wide, `12.dp` radius) suited for colored pills, text labels, and icon + text buttons.
  * - [SwipeRevealDefaults.groupCardStyle]: `24.dp` Lp `2.5` preference group card corners.
@@ -271,6 +273,15 @@ object SwipeRevealDefaults {
 
     /** Compact circular droplet button size in [circleActionStyle] (inspired by COUI-Kit). */
     val CircleActionSize = 44.dp
+
+    /** Default width of tall centered buttons in [largeActionStyle], matching [ActionWidth]. */
+    val LargeActionWidth = NotificationSwipeDefaults.ActionWidth
+
+    /** Default max height of tall centered buttons in [largeActionStyle], matching notification height. */
+    val LargeActionMaxHeight = NotificationSwipeDefaults.ActionHeight
+
+    /** Default horizontal gap between tall centered buttons in [largeActionStyle]. */
+    val LargeActionGap = NotificationSwipeDefaults.ActionGap
 
     /** Default width of wider RoundRect buttons in [roundRectActionStyle] (for text / icon+text). */
     val RoundRectActionWidth = 68.dp
@@ -440,6 +451,64 @@ object SwipeRevealDefaults {
         actionMaxHeight = actionSize,
         actionVerticalInset = actionVerticalInset,
         centerActionsVertically = true,
+        actionGap = actionGap,
+        endPadding = endPadding,
+        blendRange = blendRange,
+        followDistance = followDistance,
+        settleSpring = settleSpring,
+        recoilSpring = recoilSpring,
+    )
+
+    /**
+     * Tall, wide, vertically centered action preset: matches [Card] corners (`17.dp`, Lp `3.0`)
+     * with `60.dp × 68.dp` action buttons (matching [notificationStyle] proportions) centered
+     * vertically on cards of any height and critically damped settle physics.
+     */
+    @Composable
+    fun largeActionStyle(
+        cornerRadius: Dp = COUITheme.dimens.card.cornerRadius,
+        actionCornerRadius: Dp = cornerRadius,
+        cornerWeight: Float = CardDefaults.Weight,
+        conicCornerWeight: Float = 0f,
+        containerColor: Color = COUITheme.colorScheme.surfaceContainer,
+        actionColor: Color = COUITheme.colorScheme.onSurface,
+        enableBlur: Boolean = false,
+        blurRadius: Float = NotificationSwipeDefaults.blurRadius(),
+        blurColors: List<BlendColorEntry>? = null,
+        enableRim: Boolean = false,
+        rimColor: Color = Color.Unspecified,
+        rimLineWidth: Dp = NotificationSwipeDefaults.RimLineWidth,
+        edgeStyle: GradientStrokeStyle? = null,
+        minHeight: Dp = 0.dp,
+        actionWidth: Dp = LargeActionWidth,
+        actionMaxHeight: Dp = LargeActionMaxHeight,
+        actionVerticalInset: Dp = CompactActionVerticalInset,
+        centerActionsVertically: Boolean = true,
+        actionGap: Dp = LargeActionGap,
+        endPadding: Dp = EndPadding,
+        blendRange: Dp = BlendRange,
+        followDistance: Dp = FollowDistance,
+        settleSpring: SpringSpec<Float> = SettleSpring,
+        recoilSpring: SpringSpec<Float> = RecoilSpring,
+    ): SwipeRevealStyle = SwipeRevealStyle(
+        cornerRadius = cornerRadius,
+        actionCornerRadius = actionCornerRadius,
+        cornerWeight = cornerWeight,
+        conicCornerWeight = conicCornerWeight,
+        containerColor = containerColor,
+        actionColor = actionColor,
+        enableBlur = enableBlur,
+        blurRadius = blurRadius,
+        blurColors = blurColors,
+        enableRim = enableRim,
+        rimColor = rimColor,
+        rimLineWidth = rimLineWidth,
+        edgeStyle = edgeStyle,
+        minHeight = minHeight,
+        actionWidth = actionWidth,
+        actionMaxHeight = actionMaxHeight,
+        actionVerticalInset = actionVerticalInset,
+        centerActionsVertically = centerActionsVertically,
         actionGap = actionGap,
         endPadding = endPadding,
         blendRange = blendRange,

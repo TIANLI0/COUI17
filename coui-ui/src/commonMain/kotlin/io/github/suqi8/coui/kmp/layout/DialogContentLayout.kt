@@ -64,6 +64,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.suqi8.coui.kmp.basic.GradientStrokeStyle
 import io.github.suqi8.coui.kmp.basic.InnerShadowStyle
+import io.github.suqi8.coui.kmp.basic.LocalButtonHostColor
 import io.github.suqi8.coui.kmp.basic.MaterialStrokeParams
 import io.github.suqi8.coui.kmp.basic.PopupBarrierBoundary
 import io.github.suqi8.coui.kmp.basic.Text
@@ -73,6 +74,7 @@ import io.github.suqi8.coui.kmp.blur.BlendColorEntry
 import io.github.suqi8.coui.kmp.blur.BlurBlendMode
 import io.github.suqi8.coui.kmp.blur.BlurDefaults
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
+import io.github.suqi8.coui.kmp.blur.isBlurEnabled
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.squircle.SquircleDefaults
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
@@ -609,7 +611,14 @@ internal fun DialogContent(
                     onTextLayout = { summaryMultiline.value = it.lineCount > 1 },
                 )
             }
-            PopupBarrierBoundary(content)
+            val panelHostColor = if (LocalBackdrop.current != null && isBlurEnabled()) {
+                Color(0xFFE7E7E7)
+            } else {
+                backgroundColor
+            }
+            CompositionLocalProvider(LocalButtonHostColor provides panelHostColor) {
+                PopupBarrierBoundary(content)
+            }
         }
     }
 }

@@ -14,6 +14,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -24,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
+import kotlin.math.abs
 
 /**
  * Default values for [TwoRowTopAppBar].
@@ -67,6 +71,12 @@ object TwoRowTopAppBarDefaults {
      * COUI applies outside the tab rather than inside the row.
      */
     val SecondRowHeight = ChipTabDefaults.Height
+
+    /**
+     * The segmented-tab row's height for [TwoRowSegmentTopAppBar] and sticky segment bars:
+     * [TabRowDefaults.TabRowWithContourHeight] (40dp).
+     */
+    val SegmentSecondRowHeight: Dp = TabRowDefaults.TabRowWithContourHeight
 
     /**
      * The room below the chip row, inside the bar: 6dp.
@@ -141,6 +151,97 @@ object TwoRowTopAppBarDefaults {
         } else {
             SecondRowGap + secondRowHeight + SecondRowBottom
         }
+
+    /**
+     * The height below the status bar occupied by a two-row segmented bar ([TwoRowSegmentTopAppBar]),
+     * whose second row is [SegmentSecondRowHeight] (40dp).
+     *
+     * @param firstRowHeight The height of the first row.
+     */
+    fun segmentBarHeight(
+        firstRowHeight: Dp = FirstRowHeight,
+    ): Dp = barHeight(
+        firstRowHeight = firstRowHeight,
+        secondRowHeight = SegmentSecondRowHeight,
+    )
+
+    /**
+     * Extracts the scroll displacement in pixels from [state] for driving top-bar material alpha:
+     * returns `firstVisibleItemScrollOffset` while on the first item, and [Float.MAX_VALUE] once
+     * scrolled past it.
+     */
+    fun scrollPx(state: LazyListState): Float = if (state.firstVisibleItemIndex > 0) {
+        Float.MAX_VALUE
+    } else {
+        state.firstVisibleItemScrollOffset.toFloat()
+    }
+
+    /**
+     * Extracts the scroll displacement in pixels from [state] for driving top-bar material alpha:
+     * returns `firstVisibleItemScrollOffset` while on the first item, and [Float.MAX_VALUE] once
+     * scrolled past it.
+     */
+    fun scrollPx(state: LazyStaggeredGridState): Float = if (state.firstVisibleItemIndex > 0) {
+        Float.MAX_VALUE
+    } else {
+        state.firstVisibleItemScrollOffset.toFloat()
+    }
+
+    /**
+     * Scroll-driven material alpha for a horizontal pager beneath a two-row bar, linearly
+     * interpolated between [pagerState]'s current page and the neighbouring page by
+     * `abs(currentPageOffsetFraction)` so swiping between pages transitions the bar smoothly.
+     *
+     * @param pagerState The pager driving horizontal page transitions.
+     * @param pageCount Total number of pages in the pager.
+     * @param density The density used to convert dp thresholds to pixels.
+     * @param contentGap Extra vertical padding between the bar's bottom edge and the first item.
+     * @param rampDistance Scroll distance over which alpha eases from `0f` to `1f`.
+     * @param scrollPxForPage Returns the vertical scroll offset in pixels for a given page index.
+     */
+    fun pagerScrollAlpha(
+        pagerState: PagerState,
+        pageCount: Int,
+        density: Density,
+        contentGap: Dp = AppBarBlurOverlayDefaults.ExtraHeight + 8.dp,
+        rampDistance: Dp = ScrollAlphaRampDistance,
+        scrollPxForPage: (Int) -> Float,
+    ): Float {
+        if (pageCount <= 0) return 0f
+        val page = pagerState.currentPage.coerceIn(0, pageCount - 1)
+        val alphaA = scrollAlpha(
+            scrollPx = scrollPxForPage(page),
+            density = density,
+            contentGap = contentGap,
+            rampDistance = rampDistance,
+        )
+        val offset = pagerState.currentPageOffsetFraction
+        if (abs(offset) < 0.001f) return alphaA
+        val neighbor = (if (offset > 0f) page + 1 else page - 1).coerceIn(0, pageCount - 1)
+        val alphaB = scrollAlpha(
+            scrollPx = scrollPxForPage(neighbor),
+            density = density,
+            contentGap = contentGap,
+            rampDistance = rampDistance,
+        )
+        val fraction = abs(offset).coerceIn(0f, 1f)
+        return alphaA + (alphaB - alphaA) * fraction
+    }
+
+    /**
+     * Computes the bottom single-row overlay alpha needed for a zero-dip crossfade beneath a
+     * two-row overlay of alpha [topLayerAlpha] so their Porter-Duff source-over composite coverage
+     * `top + (1 - top) * bottom` stays equal to [targetAlpha], falling to `0f` once
+     * [topLayerAlpha] reaches full coverage (`>= 0.999f`).
+     */
+    fun zeroDipCrossfadeBottomAlpha(
+        targetAlpha: Float,
+        topLayerAlpha: Float,
+    ): Float {
+        val t = targetAlpha.coerceIn(0f, 1f)
+        val a2 = topLayerAlpha.coerceIn(0f, t)
+        return if (a2 >= 0.999f) 0f else ((t - a2) / (1f - a2)).coerceIn(0f, 1f)
+    }
 }
 
 /**

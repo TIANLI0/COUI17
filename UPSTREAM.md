@@ -221,7 +221,7 @@ Each change is one file in `patches/`, re-applied in file-name order on every sy
 
 ### 0021 — long-press and drag selection
 
-- The shared press selector previews an enabled item under the finger and commits on release. Floating tabs retain regular taps and their dedicated overflow long-press action. Single-choice dialogs retain vertical scroll for a swipe that starts before the hold.
+- The shared press selector previews an enabled item under the finger and commits on release. It remains available to callers such as single-choice dialogs, which retain vertical scrolling when a swipe starts before the hold. The floating navigation bar uses upstream's slide-to-select handling and icon cross-fade.
 
 0001–0004 are small, additive and off by default where they add behaviour, so they are candidates
 to send upstream; once upstream has one, delete its patch file.

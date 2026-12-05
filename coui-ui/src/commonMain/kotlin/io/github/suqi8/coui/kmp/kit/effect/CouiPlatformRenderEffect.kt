@@ -51,11 +51,27 @@ internal expect fun createBlurRenderEffect(
 ): RenderEffect
 
 /**
- * True on platforms where fullscreen `RenderEffect` blur runs at full viewport resolution unless
- * routed through a downscaled offscreen `GraphicsLayer` (Android). On Skiko/iOS,
- * [createBackdropBlurRenderEffect] already downscales inside the Skia `ImageFilter` graph.
+ * True on platforms where `cardExpandBackdrop` should render into a downscaled offscreen
+ * `GraphicsLayer` (`0.5x`/`0.25x`) before applying the blur [RenderEffect], avoiding full-viewport
+ * offscreen rasterization during transitions.
  */
 internal expect val useDownscaledBackdropBlurLayer: Boolean
+
+/**
+ * True on platforms whose `GraphicsLayer` (`RenderNode`) caches an offscreen GPU texture across
+ * multiple draws in the same frame (Android HWUI). On Skiko, `RenderNode` replays its recorded
+ * `SkPicture` and `saveLayer` on every `drawLayer`, so staging a shared strip `GraphicsLayer`
+ * adds extra offscreen passes without deduplicating upstream DisplayList replay.
+ */
+internal expect val useSharedTopStripBackdropLayer: Boolean
+
+/**
+ * True on platforms that lack `ImageFilter.makeMatrixTransform` (Android API 31+) and therefore
+ * stage large floating-surface Mirror blurs through a separate downscaled `GraphicsLayer`.
+ * On Skiko/Metal, [createFloatingMaterialInputEffect] already downscales inside the Skia
+ * `ImageFilter` DAG without an extra `GraphicsLayer` pass.
+ */
+internal expect val useDownscaledFloatingMaterialInputLayer: Boolean
 
 /**
  * Creates a clamped fullscreen backdrop blur [RenderEffect] optimized for animating radii (such as
@@ -64,6 +80,14 @@ internal expect val useDownscaledBackdropBlurLayer: Boolean
  * API 31+, radii are quantized and cached to avoid per-frame JNI `RenderEffect` allocation.
  */
 internal expect fun createBackdropBlurRenderEffect(radiusPx: Float): RenderEffect
+
+/**
+ * Creates a clamped backdrop blur [RenderEffect] for a `GraphicsLayer` that has already been
+ * recorded at a downscaled resolution (e.g. `cardExpandDownscaledBackdrop`). On Skiko/Metal,
+ * this avoids wrapping the blur in an inner `ImageFilter.makeMatrixTransform` pair whose
+ * inverse scale would force Skia to rasterize the downscaled layer back at full resolution.
+ */
+internal expect fun createDirectBackdropBlurRenderEffect(radiusPx: Float): RenderEffect
 
 /** Chains [outer] after [inner] into a single [RenderEffect]. */
 internal expect fun createChainRenderEffect(outer: RenderEffect, inner: RenderEffect): RenderEffect

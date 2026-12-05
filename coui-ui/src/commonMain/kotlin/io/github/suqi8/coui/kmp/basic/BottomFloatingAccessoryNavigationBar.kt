@@ -452,13 +452,10 @@ fun BottomFloatingAccessoryNavigationBar(
                         Spacer(Modifier.width(sideSpacing))
                     }
                     FloatingCapsuleRow(
-                        modifier = Modifier
-                            .onSizeChanged { capsuleWidthPx = it.width }
-                            .couiTouchMotion(
-                                shape = shape,
-                                lightParams = SpotLightDefaults.opaqueMedium2(isDark),
-                                motionState = menuTouchState,
-                            ),
+                        shape = shape,
+                        isDark = isDark,
+                        motionState = menuTouchState,
+                        onWidthChanged = { capsuleWidthPx = it },
                         // `layoutPositionsSmallScreen` reserves the end accessory's footprint plus its
                         // side spacing out of the menu view's width, and centres the capsule in what is
                         // left over.
@@ -651,20 +648,17 @@ private fun BottomFloatingAccessoryNavigationBarCapsule(
                     )
                 }
                 FloatingCapsuleRow(
-                    modifier = Modifier
-                        .onSizeChanged { capsuleWidthPx = it.width }
-                        .couiTouchMotion(
-                            shape = shape,
-                            lightParams = SpotLightDefaults.opaqueMedium2(isDark),
-                            motionState = touchState,
-                            // AOSP Android 16 has the backdrop RenderEffect but not the vendor
-                            // edge params; keep the Compose rim there.
-                            surface = if (platform != null && !platform.drawsOwnStroke) {
-                                Modifier.glassRim(shape, isDark)
-                            } else {
-                                Modifier
-                            },
-                        ),
+                    shape = shape,
+                    isDark = isDark,
+                    motionState = touchState,
+                    onWidthChanged = { capsuleWidthPx = it },
+                    // AOSP Android 16 has the backdrop RenderEffect but not the vendor
+                    // edge params; keep the Compose rim there.
+                    surface = if (platform != null && !platform.drawsOwnStroke) {
+                        Modifier.glassRim(shape, isDark)
+                    } else {
+                        Modifier
+                    },
                     content = content,
                 )
             }

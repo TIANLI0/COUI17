@@ -1,6 +1,6 @@
 diff --git a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiClickSound.android.kt b/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiClickSound.android.kt
 new file mode 100644
-index 0000000..c0aaa30
+index 00000000..c0aaa30d
 --- /dev/null
 +++ b/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiClickSound.android.kt
 @@ -0,0 +1,15 @@
@@ -20,10 +20,10 @@ index 0000000..c0aaa30
 +    return remember(view) { { view.playSoundEffect(SoundEffectConstants.CLICK) } }
 +}
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Button.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Button.kt
-index 5603c95..cd25956 100644
+index ca5dd5b9..6231cad2 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Button.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Button.kt
-@@ -105,7 +105,7 @@ fun Button(
+@@ -106,7 +106,7 @@ fun Button(
      interactionSource: MutableInteractionSource? = null,
      indication: Indication? = null,
      size: ButtonSize = ButtonSize.Regular,
@@ -32,7 +32,7 @@ index 5603c95..cd25956 100644
      spotLight: SpotLightParams? = ButtonDefaults.defaultSpotLight(colors),
      backdrop: Backdrop? = null,
      touchMotionEnabled: Boolean = true,
-@@ -231,7 +231,7 @@ fun Button(
+@@ -243,7 +243,7 @@ fun Button(
      }
      // When touchMotionEnabled is active, couiTouchMotion drives both the rubber-band deformation and
      // the clipped spotlight; when disabled, fall back to pressSpotLight so explicit spotLight still works.
@@ -41,7 +41,7 @@ index 5603c95..cd25956 100644
          Modifier.pressSpotLight(
              params = spotLight,
              shape = buttonShape,
-@@ -254,7 +254,7 @@ fun Button(
+@@ -266,7 +266,7 @@ fun Button(
                  motionState = touchMotionState,
                  pressScaleEnabled = pressScaleEnabled,
                  consumeDrag = false,
@@ -50,7 +50,7 @@ index 5603c95..cd25956 100644
              )
          } else {
              Modifier
-@@ -465,7 +465,7 @@ fun TextButton(
+@@ -477,7 +477,7 @@ fun TextButton(
      interactionSource: MutableInteractionSource? = null,
      indication: Indication? = null,
      size: ButtonSize = ButtonSize.Regular,
@@ -59,7 +59,7 @@ index 5603c95..cd25956 100644
      spotLight: SpotLightParams? = ButtonDefaults.defaultSpotLight(colors),
      backdrop: Backdrop? = null,
      touchMotionEnabled: Boolean = true,
-@@ -847,20 +847,23 @@ object ButtonDefaults {
+@@ -861,21 +861,23 @@ object ButtonDefaults {
      }
  
      /**
@@ -82,15 +82,16 @@ index 5603c95..cd25956 100644
 +    fun defaultEdgeStroke(colors: TextButtonColors, enabled: Boolean = true): MaterialStrokeParams? = edgeStrokeFor(colors.color, enabled)
  
      /**
--     * The press spotlight `COUIButton` turns on for [colors]: [SpotLightDefaults.capsuleParams1] for
--     * the recommend button (`ButtonType.PRIMARY`), `null` for every other type.
+-     * The press spotlight `COUIButton` turns on for [colors]: [SpotLightDefaults.opaqueMedium1] for
+-     * the primary button (`ButtonType.PRIMARY`), [SpotLightDefaults.opaqueMedium2] for secondary /
+-     * other filled buttons, and `null` for borderless buttons whose fill is transparent.
 +     * The press spotlight `COUIButton` turns on for [colors]: `TYPE_OPAQUE_MEDIUM_1` for the recommend
 +     * button (`ButtonType.PRIMARY`), `TYPE_OPAQUE_MEDIUM_2` for a filled secondary one and
 +     * `TYPE_TRANSPARENT_MEDIUM_1` for a borderless one.
       */
      @Composable
      fun defaultSpotLight(colors: ButtonColors): SpotLightParams? = spotLightFor(colors.color)
-@@ -870,23 +873,24 @@ object ButtonDefaults {
+@@ -885,25 +887,24 @@ object ButtonDefaults {
      fun defaultSpotLight(colors: TextButtonColors): SpotLightParams? = spotLightFor(colors.color)
  
      @Composable
@@ -100,31 +101,32 @@ index 5603c95..cd25956 100644
          val scheme = COUITheme.colorScheme
          val isDark = scheme.background.luminance() < 0.5f
          return when {
--            isAccentFill(fill, scheme.containerTheme) -> MaterialStrokeParams.contentCapsule4(isDark)
+-            isPrimaryFill(fill, scheme) -> MaterialStrokeParams.contentCapsule4(isDark)
 -            else -> MaterialStrokeParams.contentCapsule5(isDark)
-+            isAccentFill(fill, scheme.containerTheme) -> MaterialStrokeParams.contentCapsule1(isDark, enabled)
++            isPrimaryFill(fill, scheme) -> MaterialStrokeParams.contentCapsule1(isDark, enabled)
 +            else -> MaterialStrokeParams.contentCapsule2(isDark, enabled)
          }
      }
  
      @Composable
 -    private fun spotLightFor(fill: Color): SpotLightParams? {
+-        if (fill.alpha == 0f) return null
 +    private fun spotLightFor(fill: Color): SpotLightParams {
          val scheme = COUITheme.colorScheme
--        return if (fill.alpha > 0f && isAccentFill(fill, scheme.containerTheme)) {
--            SpotLightDefaults.capsuleParams1(scheme.background.luminance() < 0.5f)
+         val isDark = scheme.background.luminance() < 0.5f
+-        return if (isPrimaryFill(fill, scheme)) {
+-            SpotLightDefaults.opaqueMedium1(isDark)
 -        } else {
--            null
-+        val isDark = scheme.background.luminance() < 0.5f
+-            SpotLightDefaults.opaqueMedium2(isDark)
 +        return when {
 +            fill.alpha == 0f -> SpotLightDefaults.transparentMedium1(isDark)
-+            isAccentFill(fill, scheme.containerTheme) -> SpotLightDefaults.opaqueMedium1(isDark)
++            isPrimaryFill(fill, scheme) -> SpotLightDefaults.opaqueMedium1(isDark)
 +            else -> SpotLightDefaults.opaqueMedium2(isDark)
          }
      }
  
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/COUITouchMotion.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/COUITouchMotion.kt
-index 03dab96..df81974 100644
+index 03dab961..df819749 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/COUITouchMotion.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/COUITouchMotion.kt
 @@ -60,7 +60,8 @@ data class COUITouchMotionSpec(
@@ -154,7 +156,7 @@ index 03dab96..df81974 100644
      val candyReleaseSpring: SpringSpec<Float> = folmeSpring(damping = 0.5f, response = 0.5f),
      // Additional COS17 PressCalc and hand-up resolver inputs follow the stable legacy fields.
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/HighlightedIconButton.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/HighlightedIconButton.kt
-index 94dc473..435011b 100644
+index 94dc4732..435011bd 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/HighlightedIconButton.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/HighlightedIconButton.kt
 @@ -78,8 +78,8 @@ import io.github.suqi8.coui.kmp.theme.LocalContentColor
@@ -255,7 +257,7 @@ index 94dc473..435011b 100644
      val DarkHaloExtent = 4.899994.dp
  
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/ListPopup.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/ListPopup.kt
-index 51de1fc..a4d1a14 100644
+index 51de1fce..a4d1a14f 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/ListPopup.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/ListPopup.kt
 @@ -54,6 +54,7 @@ import androidx.compose.ui.graphics.FilterQuality
@@ -361,7 +363,7 @@ index 51de1fc..a4d1a14 100644
                          blurRadius = blurRadius,
                          blendColors = popupGlassBlendColors(),
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/MaterialShadowEdge.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/MaterialShadowEdge.kt
-index f1b7744..a603824 100644
+index f1b7744b..a603824f 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/MaterialShadowEdge.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/MaterialShadowEdge.kt
 @@ -431,7 +431,7 @@ data class MaterialStrokeParams(
@@ -410,7 +412,7 @@ index f1b7744..a603824 100644
          fun frameworkCapsule1(isDark: Boolean): MaterialStrokeParams = if (isDark) FrameworkCapsule1Dark else FrameworkCapsule1Light
  
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SpotLightEffect.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SpotLightEffect.kt
-index 95c0891..5303a00 100644
+index 95c0891f..5303a007 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SpotLightEffect.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SpotLightEffect.kt
 @@ -177,7 +177,7 @@ object SpotLightDefaults {
@@ -452,7 +454,7 @@ index 95c0891..5303a00 100644
      fun circleParams1(isDark: Boolean): SpotLightParams = if (isDark) CircleParams1Dark else CircleParams1Light
  
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Switch.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Switch.kt
-index fcb9e51..449bb88 100644
+index fcb9e51a..449bb88b 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Switch.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Switch.kt
 @@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.Brush
@@ -512,7 +514,7 @@ index fcb9e51..449bb88 100644
      }
      val currentChecked by rememberUpdatedState(checked)
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/kit/topappbar/CouiTopAppBarButtonDefaults.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/kit/topappbar/CouiTopAppBarButtonDefaults.kt
-index 6a6646f..18005a0 100644
+index 6a6646fd..18005a01 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/kit/topappbar/CouiTopAppBarButtonDefaults.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/kit/topappbar/CouiTopAppBarButtonDefaults.kt
 @@ -50,7 +50,11 @@ internal object CouiTopAppBarButtonDefaults {
@@ -529,10 +531,10 @@ index 6a6646f..18005a0 100644
              contentColor = LocalCouiToolbarContentColor.current.takeOrElse { colors.onSurface },
              textStyle = CouiTheme.typography.body,
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/DialogContentLayout.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/DialogContentLayout.kt
-index e9eba79..880ffe8 100644
+index d9475359..f8fcc615 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/DialogContentLayout.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/DialogContentLayout.kt
-@@ -719,20 +719,24 @@ object DialogDefaults {
+@@ -728,20 +728,24 @@ object DialogDefaults {
       * `coui_dialog_list_mix_blur_light` (`#DC909090`), handed to `OplusBlurParam.setMaterialParams`.
       * That platform shader weighs them as material params, not as `SrcOver` layers — stacked with
       * `SrcOver` the two greys could never come out lighter than 160, yet the live panel is (228,228,228).
@@ -563,7 +565,7 @@ index e9eba79..880ffe8 100644
       * "luminosity + dodge": the blur takes the blend colour's luminance at its alpha, keeping its own
       * hue and saturation, then the mix colour dodges it at its alpha. Both steps are standard blend
       * modes, so the layers reproduce it exactly. Over a black page it lands on (42,42,42) against the
-@@ -740,8 +744,8 @@ object DialogDefaults {
+@@ -749,8 +753,8 @@ object DialogDefaults {
       * the panel — the translucency a flat grey layer erased.
       */
      val BlurColorsDark: List<BlendColorEntry> = listOf(
@@ -574,7 +576,7 @@ index e9eba79..880ffe8 100644
      )
  
      /**
-@@ -789,7 +793,7 @@ object DialogDefaults {
+@@ -798,7 +802,7 @@ object DialogDefaults {
       *
       * ColorOS 17 draws the rim from `COUIShadowEdgeDrawable` fed by
       * `DialogShadowEdgeParamsExtKt.dialogShadowEdgeParamsDefault`, i.e. a 4dp / 0.6 alpha rim with
@@ -583,7 +585,7 @@ index e9eba79..880ffe8 100644
       * the `EDGE_STYLE_2` "large panel" preset, which is the same gradient the dialog root layout
       * installs.
       */
-@@ -804,7 +808,7 @@ object DialogDefaults {
+@@ -813,7 +817,7 @@ object DialogDefaults {
          MaterialStrokeParams(
              edgeAlpha = 0.6f,
              edgeWidth = 4.dp,
@@ -593,7 +595,7 @@ index e9eba79..880ffe8 100644
      }
  
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/COUIIndication.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/COUIIndication.kt
-index 956d001..6fe2133 100644
+index 956d0015..6fe2133c 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/COUIIndication.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/COUIIndication.kt
 @@ -34,6 +34,9 @@ private const val HOVER_ALPHA_DARK = 0x26 / 255f
@@ -620,7 +622,7 @@ index 956d001..6fe2133 100644
                                  targetValue = targetAlpha,
                                  animationSpec = StateLayerSpring,
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiHapticEffect.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiHapticEffect.kt
-index ca1c7b0..d5a4d16 100644
+index ca1c7b0e..d5a4d168 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiHapticEffect.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiHapticEffect.kt
 @@ -70,3 +70,10 @@ internal fun CouiHapticEffect.toStandardHaptic(): HapticFeedbackType = when (thi

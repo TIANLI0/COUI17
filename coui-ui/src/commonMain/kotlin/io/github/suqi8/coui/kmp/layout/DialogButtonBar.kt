@@ -567,8 +567,11 @@ private fun DialogBarButton(
     // COUIMaterialEffect.getStrokeParamsByType). A secondary button uses TYPE_CONTENT_CAPSULE_5,
     // whose 0.8 alpha is why the native capsule's edge reads almost white; a recommended button is
     // a PRIMARY button and takes the much dimmer TYPE_CONTENT_CAPSULE_4.
-    val isDark = COUITheme.colorScheme.background.luminance() < 0.5f
-    val edgeStroke = if (action.recommended) {
+    val scheme = COUITheme.colorScheme
+    val isDark = scheme.background.luminance() < 0.5f
+    val resolvedColors = if (action.recommended) recommendColors else colors
+    val isPrimary = action.recommended || ButtonDefaults.isPrimaryFill(resolvedColors.color, scheme)
+    val edgeStroke = if (isPrimary) {
         MaterialStrokeParams.contentCapsule4(isDark)
     } else {
         MaterialStrokeParams.contentCapsule5(isDark)
@@ -591,14 +594,14 @@ private fun DialogBarButton(
             // The cell already fixes the width; a min width would only fight the equal-weight split.
             minWidth = 0.dp,
             minHeight = minHeight,
-            colors = if (action.recommended) recommendColors else colors,
+            colors = resolvedColors,
             insideMargin = DialogButtonBarDefaults.ButtonInsideMargin,
             textStyle = textStyle,
             edgeStroke = edgeStroke,
             // `COUIButtonBarLayout.setBlurBackgroundWindow` turns every capsule's spotlight on, and
             // setSpotLightEffectAttrs picks the light by button type: TYPE_OPAQUE_MEDIUM_1 for the
             // PRIMARY recommend button, TYPE_OPAQUE_MEDIUM_2 for a SECONDARY one.
-            spotLight = if (action.recommended) {
+            spotLight = if (isPrimary) {
                 SpotLightDefaults.opaqueMedium1(isDark)
             } else {
                 SpotLightDefaults.opaqueMedium2(isDark)

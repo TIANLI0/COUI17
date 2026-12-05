@@ -10,4 +10,7 @@ object COUIIcons {
     object Regular
     object Medium
     object Demibold
+    object DualTone
+    object Line
+    object Solid
 }

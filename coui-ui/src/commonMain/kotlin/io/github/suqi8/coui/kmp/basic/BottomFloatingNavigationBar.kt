@@ -2,10 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.suqi8.coui.kmp.basic
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -33,10 +37,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -45,6 +52,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
@@ -63,9 +71,11 @@ import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChangedIgnoreConsumed
 import androidx.compose.ui.layout.HorizontalAlignmentLine
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Measured
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -99,13 +109,10 @@ import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.LocalBlurEnabled
 import io.github.suqi8.coui.kmp.blur.isBlurEnabled
 import io.github.suqi8.coui.kmp.kit.effect.preferFastAnimatingFloatingSurfaces
-import io.github.suqi8.coui.kmp.input.COUILongPressSelectionState
-import io.github.suqi8.coui.kmp.input.couiLongPressSelection
-import io.github.suqi8.coui.kmp.input.couiLongPressSelectionItem
-import io.github.suqi8.coui.kmp.input.rememberCOUILongPressSelectionState
 import io.github.suqi8.coui.kmp.squircle.isSquircleEnabled
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import io.github.suqi8.coui.kmp.utils.COUIResponsiveUtils
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
@@ -298,7 +305,12 @@ val LocalBottomFloatingNavigationBarMetrics = staticCompositionLocalOf { BottomF
  */
 @Composable
 internal fun FloatingCapsuleRow(
+    shape: Shape,
+    isDark: Boolean,
+    motionState: COUITouchMotionState,
+    onWidthChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    surface: Modifier = Modifier,
     trailingReserve: Dp = 0.dp,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -308,21 +320,40 @@ internal fun FloatingCapsuleRow(
     val itemSpacePx = with(density) { metrics.itemSpacing.roundToPx() }
     val itemMaxWidthPx = with(density) { metrics.itemMaxWidth.roundToPx() }
     val capsuleHeightPx = with(density) { BottomFloatingNavigationBarDefaults.BarHeight.roundToPx() }
+    val largeIconSizePx = with(density) { BottomFloatingNavigationBarDefaults.LargeIconSize.roundToPx() }
+    val largeIconOverflowPx = with(density) { BottomFloatingNavigationBarDefaults.LargeIconOverflow.roundToPx() }
     val reservePx = with(density) { trailingReserve.roundToPx() }
-    val selection = rememberCOUILongPressSelectionState()
+    val rowState = remember { FloatingCapsuleRowState() }
 
     Layout(
         // getDisplayFrame: the menu view is the bar's popup barrier.
-        modifier = modifier.popupBottomBarrier().couiLongPressSelection(selection),
+        // Slide-to-select sits before `couiTouchMotion` so it can distinguish an ancestor
+        // cancelling the gesture from `couiTouchMotion` consuming its own drag past the dead zone.
+        modifier = Modifier
+            .onSizeChanged { onWidthChanged(it.width) }
+            .floatingCapsuleSlideToSelect(rowState)
+            .couiTouchMotion(
+                shape = shape,
+                lightParams = SpotLightDefaults.opaqueMedium2(isDark),
+                motionState = motionState,
+                surface = surface,
+            )
+            .then(modifier)
+            .popupBottomBarrier(),
         content = {
             CompositionLocalProvider(
                 LocalFloatingMenuTouchOwner provides true,
-                LocalFloatingTabSelection provides selection,
-            ) { BottomFloatingCapsuleRowScope.content() }
+                LocalFloatingCapsuleRowState provides rowState,
+            ) {
+                BottomFloatingCapsuleRowScope.content()
+            }
         },
     ) { measurables, constraints ->
         val count = measurables.size
         if (count == 0) {
+            rowState.items = emptyList()
+            rowState.itemBounds = emptyList()
+            rowState.largeIconBounds = emptyList()
             return@Layout layout(0, 0) {}
         }
 
@@ -343,6 +374,7 @@ internal fun FloatingCapsuleRow(
             ((availableWidth - 2 * innerPaddingPx - (count - 1) * itemSpacePx) / count).coerceAtLeast(0)
         }
 
+        val handles = measurables.map { it.layoutId as? FloatingCapsuleItemHandle }
         val placeables = measurables.map { measurable ->
             measurable.measure(
                 Constraints(
@@ -353,14 +385,135 @@ internal fun FloatingCapsuleRow(
                 ),
             )
         }
+        rowState.items = handles
 
         layout(capsuleWidth, capsuleHeightPx) {
+            val bounds = ArrayList<Rect>(placeables.size)
+            val largeBounds = ArrayList<Rect?>(placeables.size)
             placeables.forEachIndexed { index, placeable ->
-                placeable.place(
-                    x = innerPaddingPx + index * (itemWidth + itemSpacePx),
-                    y = (capsuleHeightPx - placeable.height) / 2,
-                )
+                val x = innerPaddingPx + index * (itemWidth + itemSpacePx)
+                val y = (capsuleHeightPx - placeable.height) / 2
+                placeable.place(x = x, y = y)
+                // Use the full capsule height vertically so sliding below an item's label still hits it.
+                bounds += Rect(x.toFloat(), 0f, (x + itemWidth).toFloat(), capsuleHeightPx.toFloat())
+                largeBounds += if (handles[index]?.largeIcon == true) {
+                    val iconLeft = x + (itemWidth - largeIconSizePx) / 2f
+                    val iconTop = (y - largeIconOverflowPx).toFloat()
+                    Rect(iconLeft, iconTop, iconLeft + largeIconSizePx, iconTop + largeIconSizePx)
+                } else {
+                    null
+                }
             }
+            rowState.itemBounds = bounds
+            rowState.largeIconBounds = largeBounds
+        }
+    }
+}
+
+@Stable
+internal class FloatingCapsuleItemHandle {
+    var selected: Boolean = false
+    var enabled: Boolean = true
+    var largeIcon: Boolean = false
+    var longPressed: Boolean = false
+    var onClick: () -> Unit = {}
+}
+
+@Stable
+internal class FloatingCapsuleRowState {
+    var items: List<FloatingCapsuleItemHandle?> = emptyList()
+    var itemBounds: List<Rect> = emptyList()
+    var largeIconBounds: List<Rect?> = emptyList()
+    var slideTarget by mutableStateOf<FloatingCapsuleItemHandle?>(null)
+
+    fun itemAt(position: Offset): FloatingCapsuleItemHandle? {
+        val bounds = itemBounds
+        for (index in bounds.indices) {
+            val rect = bounds[index]
+            val large = largeIconBounds.getOrNull(index)
+            if (rect.containsInclusive(position) || (large != null && large.containsInclusive(position))) {
+                return items.getOrNull(index)
+            }
+        }
+        return null
+    }
+
+    fun isInTrackBounds(position: Offset, width: Float, height: Float): Boolean = (position.x in 0f..width && position.y in 0f..height) ||
+        largeIconBounds.any { it != null && it.containsInclusive(position) }
+
+    fun currentSelection(): FloatingCapsuleItemHandle? = slideTarget ?: items.firstOrNull { it?.selected == true }
+}
+
+private fun Rect.containsInclusive(position: Offset): Boolean = position.x >= left && position.x <= right && position.y >= top && position.y <= bottom
+
+private val LocalFloatingCapsuleRowState = staticCompositionLocalOf<FloatingCapsuleRowState?> { null }
+
+private const val SLIDE_DEAD_ZONE_PX = 5f
+
+/**
+ * Tracks a finger sliding across [FloatingCapsuleRow] so the item underneath lights up
+ * immediately (`slideTarget`) and commits on release, matching ColorOS 17's
+ * `COUIBottomFloatingNavigationBarMenuView.onMenuTouchMove`.
+ */
+private fun Modifier.floatingCapsuleSlideToSelect(rowState: FloatingCapsuleRowState): Modifier = pointerInput(rowState) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        rowState.items.forEach { it?.longPressed = false }
+        val downItem = rowState.itemAt(down.position)
+        var slideItem: FloatingCapsuleItemHandle? = null
+        var slid = false
+        var upPosition: Offset? = null
+        var upConsumed = false
+        var cancelled = false
+        try {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                // An outer parent (such as a scrolling container) took the gesture over.
+                if (change.isConsumed && change.positionChangedIgnoreConsumed()) {
+                    cancelled = true
+                    break
+                }
+                if (!change.pressed) {
+                    upPosition = change.position
+                    val finalEvent = awaitPointerEvent(PointerEventPass.Final)
+                    upConsumed = finalEvent.changes.firstOrNull { it.id == down.id }?.isConsumed == true
+                    break
+                }
+                if (downItem?.longPressed == true) continue
+                if (change.position != change.previousPosition) {
+                    val position = change.position
+                    val dx = position.x - down.position.x
+                    val dy = position.y - down.position.y
+                    val movedPastDeadZone = abs(dx) >= SLIDE_DEAD_ZONE_PX || abs(dy) >= SLIDE_DEAD_ZONE_PX
+                    val hit = if (rowState.isInTrackBounds(position, size.width.toFloat(), size.height.toFloat())) {
+                        rowState.itemAt(position)
+                    } else {
+                        null
+                    }
+                    if (!slid && (movedPastDeadZone || (hit != null && hit !== downItem))) {
+                        slid = true
+                    }
+                    if (slid && hit != null && hit.enabled && hit !== rowState.currentSelection()) {
+                        rowState.slideTarget = hit
+                        slideItem = hit
+                    }
+                }
+            }
+            if (downItem?.longPressed != true) {
+                val target = if (cancelled) {
+                    slideItem?.takeIf { it.enabled }
+                } else if (!upConsumed && slid) {
+                    slideItem ?: upPosition?.let { position ->
+                        rowState.itemAt(position)?.takeIf { it === downItem && it.enabled }
+                    }
+                } else {
+                    null
+                }
+                target?.onClick?.invoke()
+            }
+        } finally {
+            rowState.slideTarget = null
         }
     }
 }
@@ -374,7 +527,6 @@ internal fun FloatingCapsuleRow(
  * alignment-line entry points are inert for the same reason.
  */
 internal val LocalFloatingMenuTouchOwner = staticCompositionLocalOf { false }
-private val LocalFloatingTabSelection = staticCompositionLocalOf<COUILongPressSelectionState?> { null }
 
 private object BottomFloatingCapsuleRowScope : RowScope {
     override fun Modifier.weight(weight: Float, fill: Boolean): Modifier = this
@@ -518,31 +670,28 @@ private fun BottomFloatingNavigationBarCapsule(
                     )
                 }
                 FloatingCapsuleRow(
-                    modifier = Modifier
-                        .onSizeChanged { capsuleWidthPx = it.width }
-                        .couiTouchMotion(
-                            shape = shape,
-                            lightParams = SpotLightDefaults.opaqueMedium2(isDark),
-                            motionState = touchState,
-                            // AOSP Android 16 has the backdrop RenderEffect but not the vendor edge
-                            // params; keep the Compose rim there.
-                            surface = if (platform != null && !platform.drawsOwnStroke) {
-                                Modifier.glassRim(shape, isDark)
-                            } else if (platform == null && backdrop != null && isBlurEnabled()) {
-                                // The Compose glass paints the rim line; the material's second half,
-                                // the fade inward from the rim, is this layer (see InnerGlowFade).
-                                Modifier.materialInnerGlow(
-                                    cornerRadius = barHeight / 2,
-                                    cornerWeight = MaterialShadowEdgeDefaults.CornerWeight,
-                                    fade = BottomFloatingNavigationBarDefaults.innerGlowFade(isDark),
-                                    shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
-                                    behindContent = true,
-                                )
-                            } else {
-                                Modifier
-                            },
+                    shape = shape,
+                    isDark = isDark,
+                    motionState = touchState,
+                    onWidthChanged = { capsuleWidthPx = it },
+                    modifier = modifier,
+                    // AOSP Android 16 has the backdrop RenderEffect but not the vendor edge
+                    // params; keep the Compose rim there.
+                    surface = if (platform != null && !platform.drawsOwnStroke) {
+                        Modifier.glassRim(shape, isDark)
+                    } else if (platform == null && backdrop != null && isBlurEnabled()) {
+                        // The Compose glass paints the rim line; the material's second half,
+                        // the fade inward from the rim, is this layer (see InnerGlowFade).
+                        Modifier.materialInnerGlow(
+                            cornerRadius = barHeight / 2,
+                            cornerWeight = MaterialShadowEdgeDefaults.CornerWeight,
+                            fade = BottomFloatingNavigationBarDefaults.innerGlowFade(isDark),
+                            shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
+                            behindContent = true,
                         )
-                        .then(modifier),
+                    } else {
+                        Modifier
+                    },
                     content = content,
                 )
             }
@@ -774,24 +923,21 @@ private fun BottomFloatingNavigationBarMeltBall(
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     FloatingCapsuleRow(
-                        modifier = Modifier
-                            .onSizeChanged { capsuleWidthPx = it.width }
-                            .couiTouchMotion(
-                                shape = shape,
-                                lightParams = SpotLightDefaults.opaqueMedium2(isDark),
-                                motionState = menuTouchState,
-                                surface = if (platform == null && backdrop != null && isBlurEnabled()) {
-                                    Modifier.materialInnerGlow(
-                                        cornerRadius = barHeight / 2,
-                                        cornerWeight = MaterialShadowEdgeDefaults.CornerWeight,
-                                        fade = BottomFloatingNavigationBarDefaults.innerGlowFade(isDark),
-                                        shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
-                                        behindContent = true,
-                                    )
-                                } else {
-                                    Modifier
-                                },
-                            ),
+                        shape = shape,
+                        isDark = isDark,
+                        motionState = menuTouchState,
+                        onWidthChanged = { capsuleWidthPx = it },
+                        surface = if (platform == null && backdrop != null && isBlurEnabled()) {
+                            Modifier.materialInnerGlow(
+                                cornerRadius = barHeight / 2,
+                                cornerWeight = MaterialShadowEdgeDefaults.CornerWeight,
+                                fade = BottomFloatingNavigationBarDefaults.innerGlowFade(isDark),
+                                shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
+                                behindContent = true,
+                            )
+                        } else {
+                            Modifier
+                        },
                         // COUI narrows the menu view by exactly the expansion view's footprint plus the
                         // side spacing while the expansion view is active, and hands it the full width
                         // back once it is inactive (`COUIBottomFloatingNavigationBar.onMeasure`).
@@ -881,21 +1027,50 @@ fun RowScope.BottomFloatingNavigationBarItem(
 ) {
     val colorScheme = COUITheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
-    val selection = LocalFloatingTabSelection.current
-    val selectionKey = remember { Any() }
-    val preview = selection?.previewKey
-    val visuallySelected = if (preview != null) preview == selectionKey else selected
-    val selectionModifier = if (selection != null) {
-        Modifier.couiLongPressSelectionItem(selection, selectionKey, enabled && overflowMenu == null, onClick)
-    } else Modifier
+    val rowState = LocalFloatingCapsuleRowState.current
+    val handle = remember { FloatingCapsuleItemHandle() }
+    val currentOnClick by rememberUpdatedState(onClick)
+    SideEffect {
+        handle.selected = selected
+        handle.enabled = enabled
+        handle.largeIcon = largeIcon
+        handle.onClick = currentOnClick
+    }
+    val slideTarget = rowState?.slideTarget
+    val shownSelected = if (slideTarget != null) slideTarget === handle else selected
 
     // COUI item label/icon colors: couiColorLabelTertiary / couiColorLabelPrimary /
-    // couiColorLabelPrimaryVariant. The same color tints both the icon and the label.
-    val tint = when {
-        !enabled -> colorScheme.onSurfaceVariantActions
-        visuallySelected -> colorScheme.onSurface
-        else -> colorScheme.labelPrimaryVariant
-    }
+    // couiColorLabelPrimaryVariant. Native `COUIBottomFloatingToolbarItemView` updates the label via
+    // ColorStateList immediately, while the icon StateListDrawable cross-fades between normal and
+    // selected drawables (`enterFadeDuration = 200`, `exitFadeDuration = 100`).
+    val unselectedTint = if (!enabled) colorScheme.onSurfaceVariantActions else colorScheme.labelPrimaryVariant
+    val selectedTint = if (!enabled) colorScheme.onSurfaceVariantActions else colorScheme.onSurface
+    val labelTint = if (shownSelected) selectedTint else unselectedTint
+    val hasDistinctSelectedIcon = selectedIcon != null && selectedIcon != icon
+    val singleIconTint by animateColorAsState(
+        targetValue = labelTint,
+        animationSpec = tween(
+            durationMillis = if (shownSelected) ICON_ENTER_FADE_DURATION_MS else ICON_EXIT_FADE_DURATION_MS,
+            easing = LinearEasing,
+        ),
+        label = "bottomFloatingSingleIconTint",
+    )
+    val selectedIconAlpha by animateFloatAsState(
+        targetValue = if (shownSelected) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (shownSelected) ICON_ENTER_FADE_DURATION_MS else ICON_EXIT_FADE_DURATION_MS,
+            easing = LinearEasing,
+        ),
+        label = "bottomFloatingSelectedIconAlpha",
+    )
+    val unselectedIconAlpha by animateFloatAsState(
+        targetValue = if (shownSelected) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (shownSelected) ICON_EXIT_FADE_DURATION_MS else ICON_ENTER_FADE_DURATION_MS,
+            easing = LinearEasing,
+        ),
+        label = "bottomFloatingUnselectedIconAlpha",
+    )
 
     // COUIBottomFloatingNavigationBarMenuView opens the overflow menu on a long press and the native
     // item's onLongClick returns true, so the click that ends that same gesture is swallowed —
@@ -923,11 +1098,12 @@ fun RowScope.BottomFloatingNavigationBarItem(
     }
 
     Box(
-        modifier = modifier
+        modifier = Modifier
+            .layoutId(handle)
+            .then(modifier)
             .height(BottomFloatingNavigationBarDefaults.ItemHeight)
             .widthIn(max = LocalBottomFloatingNavigationBarMetrics.current.itemMaxWidth)
             .then(itemTouchModifier)
-            .then(selectionModifier)
             .combinedClickable(
                 interactionSource = interactionSource,
                 indication = null,
@@ -936,11 +1112,14 @@ fun RowScope.BottomFloatingNavigationBarItem(
                 onLongClick = if (overflowMenu == null) {
                     null
                 } else {
-                    { menuExpanded = true }
+                    {
+                        handle.longPressed = true
+                        menuExpanded = true
+                    }
                 },
                 onClick = onClick,
             )
-            .semantics { this.selected = selected },
+            .semantics { this.selected = shownSelected },
     ) {
         // The native item pins icon and title to the top of the cell, so the space below the label
         // stays empty on purpose. The item carries no horizontal padding of its own:
@@ -964,18 +1143,36 @@ fun RowScope.BottomFloatingNavigationBarItem(
                     },
                 ),
             ) {
-                Image(
-                    modifier = Modifier.size(
-                        if (largeIcon) {
-                            BottomFloatingNavigationBarDefaults.LargeIconSize
-                        } else {
-                            BottomFloatingNavigationBarDefaults.IconSize
-                        },
-                    ),
-                    imageVector = selectedIcon.takeIf { visuallySelected } ?: icon,
-                    contentDescription = label,
-                    colorFilter = ColorFilter.tint(tint),
-                )
+                val iconSize = if (largeIcon) {
+                    BottomFloatingNavigationBarDefaults.LargeIconSize
+                } else {
+                    BottomFloatingNavigationBarDefaults.IconSize
+                }
+                if (hasDistinctSelectedIcon) {
+                    Image(
+                        modifier = Modifier
+                            .size(iconSize)
+                            .graphicsLayer { alpha = unselectedIconAlpha },
+                        imageVector = icon,
+                        contentDescription = label,
+                        colorFilter = ColorFilter.tint(unselectedTint),
+                    )
+                    Image(
+                        modifier = Modifier
+                            .size(iconSize)
+                            .graphicsLayer { alpha = selectedIconAlpha },
+                        imageVector = selectedIcon,
+                        contentDescription = null,
+                        colorFilter = ColorFilter.tint(selectedTint),
+                    )
+                } else {
+                    Image(
+                        modifier = Modifier.size(iconSize),
+                        imageVector = icon,
+                        contentDescription = label,
+                        colorFilter = ColorFilter.tint(singleIconTint),
+                    )
+                }
                 if (redDot != null) {
                     BottomFloatingRedDotBadge(
                         redDot = redDot,
@@ -1010,7 +1207,7 @@ fun RowScope.BottomFloatingNavigationBarItem(
                                 image = bitmap,
                                 dstOffset = IntOffset(x, y),
                                 dstSize = IntSize(bitmap.width, bitmap.height),
-                                colorFilter = ColorFilter.tint(tint),
+                                colorFilter = ColorFilter.tint(labelTint),
                             )
                         },
                 ) { _, constraints ->
@@ -1032,7 +1229,7 @@ fun RowScope.BottomFloatingNavigationBarItem(
             } else {
                 Text(
                     text = label,
-                    color = tint,
+                    color = labelTint,
                     // The native title is sized in pixels, so a larger system font leaves it as it is.
                     fontSize = with(density) { BottomFloatingNavigationBarDefaults.LabelFontSize.value.dp.toSp() },
                     // A TextView pads its line out to the font's top and bottom metrics, which drops the
@@ -1657,6 +1854,12 @@ private class BottomBarLabelRasterCache {
         return image
     }
 }
+
+/** Gallery `main_tab_*_icon.xml` selector `android:enterFadeDuration` (200ms). */
+private const val ICON_ENTER_FADE_DURATION_MS = 200
+
+/** Gallery `main_tab_*_icon.xml` selector `android:exitFadeDuration` (100ms). */
+private const val ICON_EXIT_FADE_DURATION_MS = 100
 
 /** The [Outline] as a [Path], so a draw scope can clip to it. */
 private fun Outline.toPath(): Path = when (this) {

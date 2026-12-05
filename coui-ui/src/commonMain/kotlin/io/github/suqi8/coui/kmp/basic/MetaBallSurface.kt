@@ -990,9 +990,20 @@ half4 main(float2 xy) {
         if (in_conicWeight > 0.001) {
             di = couiSdConicBox(pLocal, in_half[i], in_corner[i], in_conicWeight);
         } else {
-            float corner = min(in_corner[i], min(in_half[i].x, in_half[i].y));
+            float halfMin = min(in_half[i].x, in_half[i].y);
+            float corner = min(in_corner[i], halfMin);
             if (in_squircleWeight > 2.001) {
-                di = couiSdSquircleBox(pLocal, in_half[i], corner, in_squircleWeight);
+                // Match SquirclePath's capsuleCircleBlend: blend Lp weight down to L2 (circle) as
+                // corner radius approaches half the shorter side so circular buttons stay round.
+                float circleBlend = halfMin > 0.001
+                    ? clamp((in_corner[i] / halfMin - 0.7853982) / (1.0 - 0.7853982), 0.0, 1.0)
+                    : 0.0;
+                float effectiveWeight = mix(in_squircleWeight, 2.0, circleBlend);
+                if (effectiveWeight > 2.001) {
+                    di = couiSdSquircleBox(pLocal, in_half[i], corner, effectiveWeight);
+                } else {
+                    di = couiSdRoundBox(pLocal, in_half[i], corner);
+                }
             } else {
                 di = couiSdRoundBox(pLocal, in_half[i], corner);
             }

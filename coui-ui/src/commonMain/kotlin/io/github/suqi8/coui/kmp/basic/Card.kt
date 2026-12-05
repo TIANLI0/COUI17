@@ -333,6 +333,7 @@ private fun BasicCard(
 ) {
     CompositionLocalProvider(
         LocalContentColor provides contentColor,
+        LocalButtonHostColor provides color,
     ) {
         Box(
             modifier = modifier

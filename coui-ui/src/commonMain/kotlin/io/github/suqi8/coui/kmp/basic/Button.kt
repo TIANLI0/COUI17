@@ -46,6 +46,7 @@ import io.github.suqi8.coui.kmp.blur.BlurBlendMode
 import io.github.suqi8.coui.kmp.core.ExperimentalCOUIApi
 import io.github.suqi8.coui.kmp.squircle.isSquircleEnabled
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.Colors
 import io.github.suqi8.coui.kmp.theme.LocalContentColor
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -186,10 +187,15 @@ fun Button(
     val fillModifier = remember(buttonShape, fillColorState) {
         Modifier.shapeFill(shape = buttonShape) { fillColorState.value }
     }
+    val scheme = COUITheme.colorScheme
+    val isPrimary = ButtonDefaults.isPrimaryFill(colors.color, scheme)
     val surfaceModifier = if (backdrop != null && fillColor.alpha > 0f) {
-        val scheme = COUITheme.colorScheme
-        val isAccent = ButtonDefaults.isAccentFill(colors.color, scheme.containerTheme)
-        val isDefaultSecondary = colors.color == scheme.secondaryVariant
+        val isAccent = isPrimary
+        val isDefaultSecondary = ButtonDefaults.isDefaultSecondaryFill(
+            fill = colors.color,
+            secondaryVariant = scheme.secondaryVariant,
+            isDark = isDark,
+        )
         val material = remember(fillColor, isAccent, isDefaultSecondary, isDark, enabled) {
             ButtonDefaults.glassMaterial(fillColor, isAccent, isDefaultSecondary, isDark, enabled)
         }
@@ -218,9 +224,15 @@ fun Button(
         }
         weightFor
     }
-    val rimModifier = if (edgeStroke != null && fillColor.alpha > 0f) {
+    val resolvedEdgeStroke = if (edgeStroke != null && !enabled) {
+        val isPrimaryStroke = isPrimary || edgeStroke == MaterialStrokeParams.contentCapsule4(isDark)
+        ButtonDefaults.disabledEdgeStroke(edgeStroke, isPrimary = isPrimaryStroke, isDark = isDark)
+    } else {
+        edgeStroke
+    }
+    val rimModifier = if (resolvedEdgeStroke != null && fillColor.alpha > 0f) {
         Modifier.materialShadowEdgeBySize(
-            stroke = edgeStroke,
+            stroke = resolvedEdgeStroke,
             cornerWeightFor = rimCornerWeightFor,
             cornerRadius = capsuleCornerRadius,
             edgeStyle = GradientStrokeStyle.EDGE_STYLE_0,
@@ -756,11 +768,12 @@ object ButtonDefaults {
     val InsideMarginTiny = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
 
     /**
-     * The default [ButtonColors] for all buttons.
+     * The default [ButtonColors] for all buttons (`couiButtonColorfulWhiteStyle`,
+     * `TYPE_CONTENT_SECONDARY_BUTTON`: `#CCFFFFFF` light / `#33FFFFFF` dark).
      */
     @Composable
     fun buttonColors(
-        color: Color = COUITheme.colorScheme.secondaryVariant,
+        color: Color = secondaryFillColor(),
         disabledColor: Color = COUITheme.colorScheme.disabledSecondaryVariant,
         contentColor: Color = COUITheme.colorScheme.onSecondaryVariant,
         disabledContentColor: Color = COUITheme.colorScheme.disabledOnSecondaryVariant,
@@ -793,11 +806,12 @@ object ButtonDefaults {
     }
 
     /**
-     * The default [TextButtonColors] for all text buttons.
+     * The default [TextButtonColors] for all text buttons (`couiButtonColorfulWhiteStyle`,
+     * `TYPE_CONTENT_SECONDARY_BUTTON`: `#CCFFFFFF` light / `#33FFFFFF` dark).
      */
     @Composable
     fun textButtonColors(
-        color: Color = COUITheme.colorScheme.secondaryVariant,
+        color: Color = secondaryFillColor(),
         disabledColor: Color = COUITheme.colorScheme.disabledSecondaryVariant,
         textColor: Color = COUITheme.colorScheme.onSecondaryVariant,
         disabledTextColor: Color = COUITheme.colorScheme.disabledOnSecondaryVariant,
@@ -879,7 +893,7 @@ object ButtonDefaults {
         val scheme = COUITheme.colorScheme
         val isDark = scheme.background.luminance() < 0.5f
         return when {
-            isAccentFill(fill, scheme.containerTheme) -> MaterialStrokeParams.contentCapsule1(isDark, enabled)
+            isPrimaryFill(fill, scheme) -> MaterialStrokeParams.contentCapsule1(isDark, enabled)
             else -> MaterialStrokeParams.contentCapsule2(isDark, enabled)
         }
     }
@@ -890,13 +904,81 @@ object ButtonDefaults {
         val isDark = scheme.background.luminance() < 0.5f
         return when {
             fill.alpha == 0f -> SpotLightDefaults.transparentMedium1(isDark)
-            isAccentFill(fill, scheme.containerTheme) -> SpotLightDefaults.opaqueMedium1(isDark)
+            isPrimaryFill(fill, scheme) -> SpotLightDefaults.opaqueMedium1(isDark)
             else -> SpotLightDefaults.opaqueMedium2(isDark)
         }
     }
 
+    /**
+     * Whether [fill] should be styled as a primary/theme-colored button (`TYPE_CONTENT_CAPSULE_4`
+     * + `TYPE_OPAQUE_MEDIUM_1`) rather than a translucent/neutral secondary capsule
+     * (`TYPE_CONTENT_CAPSULE_5` + `TYPE_OPAQUE_MEDIUM_2`).
+     *
+     * Matches theme accent/primary roles (`containerTheme`, `primary`, `primaryContainer`,
+     * `primaryVariant`) so independent `primary` overrides still resolve as primary, plus any
+     * non-neutral chromatic fill (`chroma > 0.08f`) while keeping neutral/translucent secondary
+     * fills (including `SecondaryFillLight` / `SecondaryFillDark` / `secondaryVariant`) as secondary.
+     */
+    internal fun isPrimaryFill(fill: Color, scheme: Colors): Boolean {
+        if (fill.alpha <= 0f) return false
+        if (
+            isAccentFill(fill, scheme.containerTheme) ||
+            isAccentFill(fill, scheme.primary) ||
+            isAccentFill(fill, scheme.primaryContainer) ||
+            isAccentFill(fill, scheme.primaryVariant)
+        ) {
+            return true
+        }
+        val isDark = scheme.background.luminance() < 0.5f
+        if (isDefaultSecondaryFill(fill, scheme.secondaryVariant, isDark)) return false
+        val chroma = maxOf(fill.red, fill.green, fill.blue) - minOf(fill.red, fill.green, fill.blue)
+        return chroma > PRIMARY_CHROMA_THRESHOLD
+    }
+
+    /** Attenuates [stroke] for disabled buttons to avoid a full-alpha rim around faded capsules. */
+    internal fun disabledEdgeStroke(
+        stroke: MaterialStrokeParams,
+        isPrimary: Boolean,
+        isDark: Boolean,
+    ): MaterialStrokeParams = when {
+        isPrimary && !isDark -> stroke.copy(shadowFadeIn = stroke.shadowFadeIn * 0.4f)
+
+        isPrimary && isDark -> stroke.copy(
+            edgeAlpha = stroke.edgeAlpha * 0.2f,
+            shadowFadeIn = stroke.shadowFadeIn * 0.6f,
+        )
+
+        else -> stroke.copy(edgeAlpha = stroke.edgeAlpha * 0.3f)
+    }
+
     /** Whether [fill] is the theme accent, i.e. the button is `ButtonType.PRIMARY`. */
     internal fun isAccentFill(fill: Color, accent: Color): Boolean = fill.copy(alpha = 1f) == accent.copy(alpha = 1f)
+
+    /**
+     * Resolves the resting fill of a secondary button (`TYPE_CONTENT_SECONDARY_BUTTON`).
+     *
+     * On `#F0F1F2` surfaces and blurred panels this uses `#CCFFFFFF` (light) / `#33FFFFFF` (dark).
+     * When hosted directly on an opaque near-white light surface (such as a white [Card] or an
+     * unblurred white dialog), it falls back to `COUITheme.colorScheme.secondaryVariant` so the
+     * capsule keeps clear separation instead of blending into the white background.
+     */
+    @Composable
+    internal fun secondaryFillColor(): Color {
+        val scheme = COUITheme.colorScheme
+        if (scheme.background.luminance() < 0.5f) return SecondaryFillDark
+        val hostColor = LocalButtonHostColor.current
+        val onNearWhiteLightSurface = hostColor != Color.Unspecified &&
+            hostColor.alpha >= 0.9f &&
+            hostColor.luminance() >= NEAR_WHITE_HOST_LUMINANCE_THRESHOLD
+        return if (onNearWhiteLightSurface) scheme.secondaryVariant else SecondaryFillLight
+    }
+
+    /** Whether [fill] matches either the default secondary fill or the legacy `secondaryVariant` slot. */
+    internal fun isDefaultSecondaryFill(
+        fill: Color,
+        secondaryVariant: Color,
+        isDark: Boolean,
+    ): Boolean = fill == secondaryVariant || fill == if (isDark) SecondaryFillDark else SecondaryFillLight
 
     /**
      * The material `COUIButton.applyBlurEffect` lays over the blurred backdrop.
@@ -939,7 +1021,7 @@ object ButtonDefaults {
 
         isDefaultSecondary -> ButtonGlassMaterial(
             blurSigmaPx = 25f,
-            layers = listOf(BlendColorEntry(color = if (isDark) Color(0x33FFFFFF) else Color(0xCCFFFFFF))),
+            layers = listOf(BlendColorEntry(color = if (isDark) SecondaryFillDark else SecondaryFillLight)),
         )
 
         else -> ButtonGlassMaterial(blurSigmaPx = 25f, layers = listOf(BlendColorEntry(color = fill)))
@@ -989,14 +1071,32 @@ private val PressedTintLight = Color(0x1F000000)
 /** couiColorPress in dark themes (coui_color_press_dark #33FFFFFF). */
 private val PressedTintDark = Color(0x33FFFFFF)
 
+/** Minimum RGB channel spread above which a custom fill counts as chromatic/primary rather than neutral. */
+private const val PRIMARY_CHROMA_THRESHOLD = 0.08f
+
+/** Light-theme secondary button fill (`TYPE_CONTENT_SECONDARY_BUTTON`, `#CCFFFFFF`). */
+private val SecondaryFillLight = Color(0xCCFFFFFF)
+
+/** Dark-theme secondary button fill (`TYPE_CONTENT_SECONDARY_BUTTON`, `#33FFFFFF`). */
+private val SecondaryFillDark = Color(0x33FFFFFF)
+
+/** Luminance threshold above which a light host container is treated as near-white (`#FFFFFF`). */
+private const val NEAR_WHITE_HOST_LUMINANCE_THRESHOLD = 0.96f
+
+/**
+ * The background color of the nearest enclosing host surface ([Scaffold], [Surface], [Card],
+ * dialog, or bottom sheet) used to keep default secondary capsules legible on white cards.
+ */
+internal val LocalButtonHostColor = staticCompositionLocalOf { Color.Unspecified }
+
 /**
  * Whether a [Button] washes its fill with `couiColorPress` while pressed.
  *
- * `COUIButton.applyBlurEffect` calls `COUIMaskEffectDrawable.enablePressedState(false)` on a button
- * drawn over a blur window, so such a button gives no darkening wash at all and its press feedback
- * is the scale plus the spotlight. Surfaces that host blur-window buttons provide `false`.
+ * Matching ColorOS 17 dialog / material buttons (`COUIButton.applyBlurEffect` & `coui-kit`
+ * `DialogButton`), buttons do not darken/grey out when pressed and instead rely on touch motion
+ * deformation plus the follow-finger press spotlight.
  */
-internal val LocalButtonPressTintEnabled = staticCompositionLocalOf { true }
+internal val LocalButtonPressTintEnabled = staticCompositionLocalOf { false }
 
 /** The minimum press tint progress before a release may fade out (COUIMaskEffectDrawable). */
 private val PressedTintMinVisibleProgress = 0.7f

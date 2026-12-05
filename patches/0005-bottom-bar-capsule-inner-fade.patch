@@ -1,25 +1,25 @@
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
-index dcbf13b..796c562 100644
+index eda208e6..fa188e9b 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
-@@ -490,6 +490,16 @@ private fun BottomFloatingNavigationBarCapsule(
-                             // params; keep the Compose rim there.
-                             surface = if (platform != null && !platform.drawsOwnStroke) {
-                                 Modifier.glassRim(shape, isDark)
-+                            } else if (platform == null && backdrop != null && isBlurEnabled()) {
-+                                // The Compose glass paints the rim line; the material's second half,
-+                                // the fade inward from the rim, is this layer (see InnerGlowFade).
-+                                Modifier.materialInnerGlow(
-+                                    cornerRadius = barHeight / 2,
-+                                    cornerWeight = MaterialShadowEdgeDefaults.CornerWeight,
-+                                    fade = BottomFloatingNavigationBarDefaults.innerGlowFade(isDark),
-+                                    shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
-+                                    behindContent = true,
-+                                )
-                             } else {
-                                 Modifier
-                             },
-@@ -546,6 +556,14 @@ private fun BottomFloatingNavigationBarMeltBall(
+@@ -650,6 +650,16 @@ private fun BottomFloatingNavigationBarCapsule(
+                     // params; keep the Compose rim there.
+                     surface = if (platform != null && !platform.drawsOwnStroke) {
+                         Modifier.glassRim(shape, isDark)
++                    } else if (platform == null && backdrop != null && isBlurEnabled()) {
++                        // The Compose glass paints the rim line; the material's second half,
++                        // the fade inward from the rim, is this layer (see InnerGlowFade).
++                        Modifier.materialInnerGlow(
++                            cornerRadius = barHeight / 2,
++                            cornerWeight = MaterialShadowEdgeDefaults.CornerWeight,
++                            fade = BottomFloatingNavigationBarDefaults.innerGlowFade(isDark),
++                            shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
++                            behindContent = true,
++                        )
+                     } else {
+                         Modifier
+                     },
+@@ -704,6 +714,14 @@ private fun BottomFloatingNavigationBarMeltBall(
          label = "meltBallExpansion",
      )
  
@@ -34,25 +34,25 @@ index dcbf13b..796c562 100644
      var capsuleWidthPx by remember { mutableIntStateOf(0) }
      val gap = sideSpacing * progress
      val expansionFootprint = expansionSize * progress
-@@ -724,6 +742,17 @@ private fun BottomFloatingNavigationBarMeltBall(
-                                 shape = shape,
-                                 lightParams = SpotLightDefaults.opaqueMedium2(isDark),
-                                 motionState = menuTouchState,
-+                                surface = if (platform == null && backdrop != null && isBlurEnabled()) {
-+                                    Modifier.materialInnerGlow(
-+                                        cornerRadius = barHeight / 2,
-+                                        cornerWeight = MaterialShadowEdgeDefaults.CornerWeight,
-+                                        fade = BottomFloatingNavigationBarDefaults.innerGlowFade(isDark),
-+                                        shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
-+                                        behindContent = true,
-+                                    )
-+                                } else {
-+                                    Modifier
-+                                },
-                             ),
+@@ -880,6 +898,17 @@ private fun BottomFloatingNavigationBarMeltBall(
+                         isDark = isDark,
+                         motionState = menuTouchState,
+                         onWidthChanged = { capsuleWidthPx = it },
++                        surface = if (platform == null && backdrop != null && isBlurEnabled()) {
++                            Modifier.materialInnerGlow(
++                                cornerRadius = barHeight / 2,
++                                cornerWeight = MaterialShadowEdgeDefaults.CornerWeight,
++                                fade = BottomFloatingNavigationBarDefaults.innerGlowFade(isDark),
++                                shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
++                                behindContent = true,
++                            )
++                        } else {
++                            Modifier
++                        },
                          // COUI narrows the menu view by exactly the expansion view's footprint plus the
                          // side spacing while the expansion view is active, and hands it the full width
-@@ -751,7 +780,7 @@ private fun BottomFloatingNavigationBarMeltBall(
+                         // back once it is inactive (`COUIBottomFloatingNavigationBar.onMeasure`).
+@@ -906,7 +935,7 @@ private fun BottomFloatingNavigationBarMeltBall(
                                      extraTransform = {
                                          scaleX *= progress
                                          scaleY *= progress
@@ -61,7 +61,7 @@ index dcbf13b..796c562 100644
                                      },
                                  ),
                          ) {
-@@ -1179,6 +1208,20 @@ object BottomFloatingNavigationBarDefaults {
+@@ -1393,6 +1422,20 @@ object BottomFloatingNavigationBarDefaults {
       */
      val CausticColor = Color(0x42FFFFFF)
  
@@ -83,7 +83,7 @@ index dcbf13b..796c562 100644
      fun blurColors(isDark: Boolean): List<BlendColorEntry> = if (isDark) BlurColorsDark else BlurColorsLight
  
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/MaterialShadowEdge.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/MaterialShadowEdge.kt
-index 5488e6d..f1b7744 100644
+index 5488e6d4..f1b7744b 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/MaterialShadowEdge.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/MaterialShadowEdge.kt
 @@ -769,6 +769,8 @@ private fun Modifier.drawMaterialShadowEdge(

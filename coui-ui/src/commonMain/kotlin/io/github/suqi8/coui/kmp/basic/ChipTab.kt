@@ -31,6 +31,8 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawOutline
@@ -112,6 +115,7 @@ import io.github.suqi8.coui.kmp.kit.effect.createBlurRenderEffect
 import io.github.suqi8.coui.kmp.kit.effect.createOffsetRenderEffect
 import io.github.suqi8.coui.kmp.kit.effect.isKitRenderEffectSupported
 import io.github.suqi8.coui.kmp.kit.effect.preferFastAnimatingFloatingSurfaces
+import io.github.suqi8.coui.kmp.kit.effect.useSharedTopStripBackdropLayer
 import io.github.suqi8.coui.kmp.shader.isRuntimeShaderSupported
 import io.github.suqi8.coui.kmp.squircle.isSquircleEnabled
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -160,8 +164,12 @@ private fun BlurBlendMode.toChipComposeBlendMode(): BlendMode = when (this) {
     else -> BlendMode.SrcOver
 }
 
-private fun createChipTintEffect(isDark: Boolean, checked: Boolean): RenderEffect {
-    var effect = createOffsetRenderEffect(0f, 0f)
+private fun createChipTintEffect(
+    isDark: Boolean,
+    checked: Boolean,
+    base: RenderEffect = createOffsetRenderEffect(0f, 0f),
+): RenderEffect {
+    var effect = base
     for (entry in GlassChipDefaults.blurColors(isDark, if (checked) 1f else 0f).blendColors) {
         effect = createBlendModeColorFilterRenderEffect(
             color = entry.color,
@@ -181,15 +189,25 @@ private fun createChipTintEffect(isDark: Boolean, checked: Boolean): RenderEffec
  * [checkedLayer]. Each pill clips and samples those tiny pre-blurred offscreen textures with zero
  * per-chip Gaussian blurs, zero multi-pill union [Path] allocations, and zero full-res noise passes.
  */
+internal var debugForcePerChipRowBlurForTest: Boolean = false
+
 @OptIn(InternalCouiBlurApi::class)
 private class ChipTabRowBlurHost(
     private val cascadeLayer: GraphicsLayer,
-    private val baseBlurLayer: GraphicsLayer,
+    private val baseBlurLayer: GraphicsLayer?,
     private val uncheckedLayer: GraphicsLayer,
     private val checkedLayer: GraphicsLayer,
     private val baseBlurEffect: RenderEffect,
 ) {
+    private class TabBatchSlot {
+        var coordinates: LayoutCoordinates? = null
+        var shape: Shape? = null
+        var checkedAlphaState: State<Float>? = null
+        var pressScaleState: State<Float>? = null
+    }
+
     var rowCoordinates: LayoutCoordinates? = null
+    var scrolledRowCoordinates: LayoutCoordinates? = null
     private var hasValidFrame: Boolean = false
     private var residualX: Float = 0f
     private var residualY: Float = 0f
@@ -199,7 +217,49 @@ private class ChipTabRowBlurHost(
     private var cachedTintDark: Boolean? = null
     private var cachedUncheckedTint: RenderEffect? = null
     private var cachedCheckedTint: RenderEffect? = null
+    private var cachedChainedVeilColor: Color = Color.Unspecified
+    private var cachedChainedDark: Boolean? = null
+    private var cachedUncheckedChain: RenderEffect? = null
+    private var cachedCheckedChain: RenderEffect? = null
     private val crossFadePaint = Paint()
+
+    private var tabSlots: Array<TabBatchSlot?> = emptyArray()
+    private var batchedThisFrame: BooleanArray = BooleanArray(0)
+    private val batchedClipPath = Path()
+    private val scratchChipPath = Path()
+
+    fun syncTabCount(count: Int) {
+        if (tabSlots.size != count) {
+            tabSlots = Array(count) { i -> tabSlots.getOrNull(i) ?: TabBatchSlot() }
+            batchedThisFrame = BooleanArray(count)
+        }
+    }
+
+    fun updateTabSlot(
+        index: Int,
+        coordinates: LayoutCoordinates?,
+        shape: Shape,
+        checkedAlphaState: State<Float>,
+        pressScaleState: State<Float>,
+    ) {
+        if (index !in tabSlots.indices) return
+        val slot = tabSlots[index] ?: TabBatchSlot().also { tabSlots[index] = it }
+        if (coordinates != null) slot.coordinates = coordinates
+        slot.shape = shape
+        slot.checkedAlphaState = checkedAlphaState
+        slot.pressScaleState = pressScaleState
+    }
+
+    fun updateTabCoordinates(
+        index: Int,
+        coordinates: LayoutCoordinates,
+    ) {
+        if (index !in tabSlots.indices) return
+        val slot = tabSlots[index] ?: TabBatchSlot().also { tabSlots[index] = it }
+        slot.coordinates = coordinates
+    }
+
+    fun isBatchedThisFrame(index: Int): Boolean = index in batchedThisFrame.indices && batchedThisFrame[index]
 
     private fun obtainBaseEffect(veil: Color): RenderEffect {
         val normalized = if (veil.alpha > 0.001f) veil else Color.Transparent
@@ -220,6 +280,22 @@ private class ChipTabRowBlurHost(
         cachedCheckedTint = createChipTintEffect(isDark = isDark, checked = true)
     }
 
+    private fun ensureChainedEffects(isDark: Boolean, veil: Color) {
+        val normalized = if (veil.alpha > 0.001f) veil else Color.Transparent
+        if (cachedChainedDark == isDark &&
+            cachedChainedVeilColor == normalized &&
+            cachedUncheckedChain != null &&
+            cachedCheckedChain != null
+        ) {
+            return
+        }
+        val base = obtainBaseEffect(normalized)
+        cachedChainedDark = isDark
+        cachedChainedVeilColor = normalized
+        cachedUncheckedChain = createChipTintEffect(isDark = isDark, checked = false, base = base)
+        cachedCheckedChain = createChipTintEffect(isDark = isDark, checked = true, base = base)
+    }
+
     fun recordRowBackdrop(
         drawScope: DrawScope,
         backdrop: Backdrop,
@@ -231,7 +307,7 @@ private class ChipTabRowBlurHost(
         val coords = rowCoordinates
         if (!ready || coords == null || !coords.isAttached ||
             drawScope.size.width <= 0f || drawScope.size.height <= 0f ||
-            cascadeLayer.isReleased || baseBlurLayer.isReleased ||
+            cascadeLayer.isReleased || (baseBlurLayer?.isReleased == true) ||
             uncheckedLayer.isReleased || checkedLayer.isReleased
         ) {
             hasValidFrame = false
@@ -266,47 +342,139 @@ private class ChipTabRowBlurHost(
         residualX = backdrop.offsetResidualX
         residualY = backdrop.offsetResidualY
 
-        baseBlurLayer.compositingStrategy = LayerCompositingStrategy.Offscreen
-        baseBlurLayer.setRectOutline(Offset.Zero, quarterFloatSize)
-        baseBlurLayer.clip = true
-        baseBlurLayer.renderEffect = obtainBaseEffect(veil)
-        baseBlurLayer.record(
-            density = drawScope,
-            layoutDirection = drawScope.layoutDirection,
-            size = quarterSize,
-        ) {
-            scale(0.5f, 0.5f, Offset.Zero) {
-                drawLayer(cascadeLayer)
+        if (baseBlurLayer != null) {
+            baseBlurLayer.compositingStrategy = LayerCompositingStrategy.Offscreen
+            baseBlurLayer.setRectOutline(Offset.Zero, quarterFloatSize)
+            baseBlurLayer.clip = true
+            baseBlurLayer.renderEffect = obtainBaseEffect(veil)
+            baseBlurLayer.record(
+                density = drawScope,
+                layoutDirection = drawScope.layoutDirection,
+                size = quarterSize,
+            ) {
+                scale(0.5f, 0.5f, Offset.Zero) {
+                    drawLayer(cascadeLayer)
+                }
+            }
+
+            ensureTintEffects(isDark)
+
+            uncheckedLayer.compositingStrategy = LayerCompositingStrategy.Offscreen
+            uncheckedLayer.setRectOutline(Offset.Zero, quarterFloatSize)
+            uncheckedLayer.clip = true
+            uncheckedLayer.renderEffect = cachedUncheckedTint
+            uncheckedLayer.record(
+                density = drawScope,
+                layoutDirection = drawScope.layoutDirection,
+                size = quarterSize,
+            ) {
+                drawLayer(baseBlurLayer)
+            }
+
+            checkedLayer.compositingStrategy = LayerCompositingStrategy.Offscreen
+            checkedLayer.setRectOutline(Offset.Zero, quarterFloatSize)
+            checkedLayer.clip = true
+            checkedLayer.renderEffect = cachedCheckedTint
+            checkedLayer.record(
+                density = drawScope,
+                layoutDirection = drawScope.layoutDirection,
+                size = quarterSize,
+            ) {
+                drawLayer(baseBlurLayer)
+            }
+        } else {
+            // On Skiko/Metal where GraphicsLayer does not cache an offscreen GPU texture across
+            // draws, chaining blur + veil + tint into one RenderEffect eliminates baseBlurLayer's
+            // nested saveLayer on every draw.
+            ensureChainedEffects(isDark, veil)
+
+            uncheckedLayer.compositingStrategy = LayerCompositingStrategy.Offscreen
+            uncheckedLayer.setRectOutline(Offset.Zero, quarterFloatSize)
+            uncheckedLayer.clip = true
+            uncheckedLayer.renderEffect = cachedUncheckedChain
+            uncheckedLayer.record(
+                density = drawScope,
+                layoutDirection = drawScope.layoutDirection,
+                size = quarterSize,
+            ) {
+                scale(0.5f, 0.5f, Offset.Zero) {
+                    drawLayer(cascadeLayer)
+                }
+            }
+
+            checkedLayer.compositingStrategy = LayerCompositingStrategy.Offscreen
+            checkedLayer.setRectOutline(Offset.Zero, quarterFloatSize)
+            checkedLayer.clip = true
+            checkedLayer.renderEffect = cachedCheckedChain
+            checkedLayer.record(
+                density = drawScope,
+                layoutDirection = drawScope.layoutDirection,
+                size = quarterSize,
+            ) {
+                scale(0.5f, 0.5f, Offset.Zero) {
+                    drawLayer(cascadeLayer)
+                }
             }
         }
 
-        ensureTintEffects(isDark)
-
-        uncheckedLayer.compositingStrategy = LayerCompositingStrategy.Offscreen
-        uncheckedLayer.setRectOutline(Offset.Zero, quarterFloatSize)
-        uncheckedLayer.clip = true
-        uncheckedLayer.renderEffect = cachedUncheckedTint
-        uncheckedLayer.record(
-            density = drawScope,
-            layoutDirection = drawScope.layoutDirection,
-            size = quarterSize,
-        ) {
-            drawLayer(baseBlurLayer)
-        }
-
-        checkedLayer.compositingStrategy = LayerCompositingStrategy.Offscreen
-        checkedLayer.setRectOutline(Offset.Zero, quarterFloatSize)
-        checkedLayer.clip = true
-        checkedLayer.renderEffect = cachedCheckedTint
-        checkedLayer.record(
-            density = drawScope,
-            layoutDirection = drawScope.layoutDirection,
-            size = quarterSize,
-        ) {
-            drawLayer(baseBlurLayer)
-        }
-
         hasValidFrame = true
+    }
+
+    fun drawBatchedUncheckedChips(drawScope: DrawScope) {
+        batchedThisFrame.fill(false)
+        if (!hasValidFrame || uncheckedLayer.isReleased) return
+        val rowCoords = rowCoordinates?.takeIf { it.isAttached } ?: return
+        val scrolledCoords = scrolledRowCoordinates?.takeIf { it.isAttached } ?: return
+        val offsetInRow = try {
+            rowCoords.localPositionOf(scrolledCoords, Offset.Zero)
+        } catch (_: Exception) {
+            return
+        }
+        val rowWidth = rowCoords.size.width.toFloat()
+        batchedClipPath.reset()
+        var anyBatched = false
+        for (i in tabSlots.indices) {
+            val slot = tabSlots[i] ?: continue
+            val checkedAlpha = slot.checkedAlphaState?.value ?: continue
+            val pressScale = slot.pressScaleState?.value ?: continue
+            if (checkedAlpha > 0.001f || pressScale != 1f) continue
+            val shape = slot.shape ?: continue
+            val chipCoords = slot.coordinates?.takeIf { it.isAttached } ?: continue
+            val chipIntSize = chipCoords.size
+            if (chipIntSize.width <= 0 || chipIntSize.height <= 0) continue
+            val posInScrolled = try {
+                scrolledCoords.localPositionOf(chipCoords, Offset.Zero)
+            } catch (_: Exception) {
+                continue
+            }
+            val posInRowX = offsetInRow.x + posInScrolled.x
+            if (posInRowX + chipIntSize.width <= 0f || posInRowX >= rowWidth) continue
+            val outline = shape.createOutline(
+                Size(chipIntSize.width.toFloat(), chipIntSize.height.toFloat()),
+                drawScope.layoutDirection,
+                drawScope,
+            )
+            scratchChipPath.reset()
+            scratchChipPath.addOutline(outline)
+            batchedClipPath.addPath(scratchChipPath, posInScrolled)
+            batchedThisFrame[i] = true
+            anyBatched = true
+        }
+        if (!anyBatched) return
+
+        val tx = -offsetInRow.x - residualX
+        val ty = -offsetInRow.y - residualY
+        val scaleUp = CHIP_SHARED_BLUR_DOWNSCALE.toFloat()
+        with(drawScope) {
+            clipPath(batchedClipPath) {
+                withTransform({
+                    translate(left = tx, top = ty)
+                    scale(scaleUp, scaleUp, Offset.Zero)
+                }) {
+                    drawLayer(uncheckedLayer)
+                }
+            }
+        }
     }
 
     fun drawChipBackdrop(
@@ -462,7 +630,11 @@ fun ChipTabGroup(
 
     val sharedBlurHost = if (useSharedRowBlur) {
         val cascadeLayer = rememberGraphicsLayer()
-        val baseBlurLayer = rememberGraphicsLayer()
+        val baseBlurLayer = if (useSharedTopStripBackdropLayer || debugForcePerChipRowBlurForTest) {
+            rememberGraphicsLayer()
+        } else {
+            null
+        }
         val uncheckedLayer = rememberGraphicsLayer()
         val checkedLayer = rememberGraphicsLayer()
         val baseBlurEffect = remember {
@@ -480,6 +652,8 @@ fun ChipTabGroup(
                 checkedLayer = checkedLayer,
                 baseBlurEffect = baseBlurEffect,
             )
+        }.also { host ->
+            host.syncTabCount(tabs.size)
         }
     } else {
         null
@@ -582,6 +756,18 @@ fun ChipTabGroup(
                     // tabs scroll on under it up to the fading edge.
                     modifier = Modifier
                         .horizontalScroll(scrollState)
+                        .then(
+                            if (sharedBlurHost != null && !useSharedTopStripBackdropLayer && !debugForcePerChipRowBlurForTest) {
+                                Modifier
+                                    .onGloballyPositioned { sharedBlurHost.scrolledRowCoordinates = it }
+                                    .drawWithContent {
+                                        sharedBlurHost.drawBatchedUncheckedChips(this)
+                                        drawContent()
+                                    }
+                            } else {
+                                Modifier
+                            },
+                        )
                         .padding(
                             start = scrollStartPadding,
                             end = scrollEndPadding,
@@ -605,6 +791,7 @@ fun ChipTabGroup(
                             pressScaleHolder = tabPressScales[index],
                             backdrop = backdrop,
                             sharedBlurHost = sharedBlurHost,
+                            tabIndex = index,
                         ) { contentColor ->
                             ChipTabLabel(
                                 label = tab.label,
@@ -857,6 +1044,7 @@ private fun ChipTabSurface(
     pressScaleHolder: MutableFloatState? = null,
     backdrop: Backdrop? = null,
     sharedBlurHost: ChipTabRowBlurHost? = null,
+    tabIndex: Int = -1,
     content: @Composable RowScope.(contentColor: Color) -> Unit,
 ) {
     // COUIChipTabDrawable.onStateChange: the checked layer animates between 0 and 1 on COUISpringForce
@@ -998,12 +1186,27 @@ private fun ChipTabSurface(
     val needsOwnBlur = hasBackdropBlur && sharedBlurHost == null
     var chipCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null, neverEqualPolicy()) }
 
+    if (sharedBlurHost != null && tabIndex >= 0) {
+        SideEffect {
+            sharedBlurHost.updateTabSlot(
+                index = tabIndex,
+                coordinates = chipCoordinates,
+                shape = pillShape,
+                checkedAlphaState = checkedLayerAlphaState,
+                pressScaleState = pressScaleState,
+            )
+        }
+    }
+
     Box(
         modifier = modifier
             .then(sizeModifier)
             .then(
                 if (sharedBlurHost != null) {
-                    Modifier.onGloballyPositioned { chipCoordinates = it }
+                    Modifier.onGloballyPositioned {
+                        chipCoordinates = it
+                        if (tabIndex >= 0) sharedBlurHost.updateTabCoordinates(tabIndex, it)
+                    }
                 } else {
                     Modifier
                 },
@@ -1141,13 +1344,18 @@ private fun ChipTabSurface(
                             drawOutline(outline, color = container4.copy(alpha = container4.alpha * (1f - checkedLayerAlpha)))
                         }
                     } else if (sharedBlurHost != null) {
-                        clipPath(silhouette) {
-                            sharedBlurHost.drawChipBackdrop(
-                                drawScope = this,
-                                chipCoordinates = chipCoordinates,
-                                chipSize = size,
-                                checkedAlpha = checkedLayerAlpha,
-                            )
+                        val drawnInBatch = sharedBlurHost.isBatchedThisFrame(tabIndex) &&
+                            checkedLayerAlpha <= 0.001f &&
+                            pressScaleState.floatValue == 1f
+                        if (!drawnInBatch) {
+                            clipPath(silhouette) {
+                                sharedBlurHost.drawChipBackdrop(
+                                    drawScope = this,
+                                    chipCoordinates = chipCoordinates,
+                                    chipSize = size,
+                                    checkedAlpha = checkedLayerAlpha,
+                                )
+                            }
                         }
                     }
                     // The blurred pill carries the fill on its own: [blurColors] already lerps

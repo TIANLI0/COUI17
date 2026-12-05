@@ -52,7 +52,11 @@ fun Surface(
     content: @Composable () -> Unit,
 ) {
     val shadowElevationPx = with(LocalDensity.current) { shadowElevation.toPx() }
-    CompositionLocalProvider(LocalContentColor provides contentColor) {
+    val hostColor = if (color.alpha > 0f) color else LocalButtonHostColor.current
+    CompositionLocalProvider(
+        LocalContentColor provides contentColor,
+        LocalButtonHostColor provides hostColor,
+    ) {
         Box(
             modifier = modifier
                 .semantics(mergeDescendants = false) { isTraversalGroup = true }
@@ -101,7 +105,11 @@ fun Surface(
     @Suppress("NAME_SHADOWING")
     val interactionSource = interactionSource ?: remember { MutableInteractionSource() }
     val shadowElevationPx = with(LocalDensity.current) { shadowElevation.toPx() }
-    CompositionLocalProvider(LocalContentColor provides contentColor) {
+    val hostColor = if (color.alpha > 0f) color else LocalButtonHostColor.current
+    CompositionLocalProvider(
+        LocalContentColor provides contentColor,
+        LocalButtonHostColor provides hostColor,
+    ) {
         Box(
             modifier = modifier
                 .surface(

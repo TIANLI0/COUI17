@@ -11,7 +11,7 @@ androidx-compose = "1.13.0"
 # Library runtime dependencies
 androidx-navigationevent = "1.2.0"
 jetbrains-compose-window-size = "1.9.0"
-materialkolor-utilities = "5.0.1"  # 6.x removes DynamicScheme, which the theme's Monet mapping uses
+materialkolor-utilities = "6.0.0"
 androidx-core = "1.19.1"
 # coui-nav
 androidx-lifecycle = "2.11.1"

@@ -68,7 +68,7 @@ import io.github.suqi8.coui.kmp.blur.releaseBackdropSampling
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
 import io.github.suqi8.coui.kmp.kit.backdrop.CouiBackdrop
 import io.github.suqi8.coui.kmp.kit.effect.preferFastAnimatingFloatingSurfaces
-import io.github.suqi8.coui.kmp.kit.effect.useDownscaledBackdropBlurLayer
+import io.github.suqi8.coui.kmp.kit.effect.useSharedTopStripBackdropLayer
 import io.github.suqi8.coui.kmp.kit.topappbar.CouiTopAppBarDefaults
 import io.github.suqi8.coui.kmp.kit.topappbar.LocalCouiToolbarBackdrop
 import io.github.suqi8.coui.kmp.kit.topappbar.LocalCouiToolbarSampleBlurRadius
@@ -404,7 +404,7 @@ fun SearchFilterTopAppBar(
         }
     }
     val upstream = backdrop as? LayerBackdrop
-    val useSharedTopStrip = useDownscaledBackdropBlurLayer && blurEnabled && !fastGlass && backdrop != null
+    val useSharedTopStrip = useSharedTopStripBackdropLayer && blurEnabled && !fastGlass && backdrop != null
     val stripDownscale = if (density.density >= 2f) 2 else 1
     val sharedTopStrip = if (useSharedTopStrip) {
         val stripLayer = rememberGraphicsLayer()
