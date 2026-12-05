@@ -307,6 +307,13 @@ a white label (`DialogButtonBarDefaults.dangerFilledButtonColors()`, the recomme
 ColorOS look stays the default; `coui-patterns`' `ConfirmDialog(destructive = true)` turns it on,
 since a red label alone read as text rather than as the button to press.
 
+### 0032 — window sheet glass and reversible motion
+
+Window sheets render the captured host material in window coordinates and crop that recording to
+the moving panel. The regular toolbar buttons sample the same material beneath their translucent
+fill. The entry and exit springs retain their current position when visibility reverses, and the
+window releases touch and focus while it finishes exiting.
+
 **Every change to the upstream-owned paths must be a patch here.** The sync replaces those paths
 wholesale, so an edit made directly to them is reverted by the next sync. `tools/check_patches.py`
 rebuilds upstream at `UPSTREAM_SHA` plus the patches and fails on any difference; CI runs it on

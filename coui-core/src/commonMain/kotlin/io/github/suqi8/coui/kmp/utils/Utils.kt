@@ -67,6 +67,10 @@ expect fun RemovePlatformDialogDefaultEffects()
 @Composable
 expect fun DialogTouchPassThrough(passTouches: () -> Boolean)
 
+/** Releases touch and focus while a retained dialog runs its exit animation. */
+@Composable
+expect fun DialogReleaseInput(release: Boolean)
+
 /**
  * Whether the platform has a bug where clearing focus causes automatic re-assignment
  * to the first focusable view. This occurs on Android API levels 26-27.

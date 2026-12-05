@@ -26,6 +26,7 @@ import io.github.suqi8.coui.kmp.layout.BottomSheetContentLayout
 import io.github.suqi8.coui.kmp.layout.BottomSheetDefaults
 import io.github.suqi8.coui.kmp.shader.isRuntimeShaderSupported
 import io.github.suqi8.coui.kmp.theme.LocalDismissState
+import io.github.suqi8.coui.kmp.utils.DialogReleaseInput
 import io.github.suqi8.coui.kmp.utils.ProvideHostWindowBackdrop
 import io.github.suqi8.coui.kmp.utils.RemovePlatformDialogDefaultEffects
 import io.github.suqi8.coui.kmp.utils.WindowNavigationEventScope
@@ -132,6 +133,7 @@ fun WindowBottomSheet(
                     properties = platformDialogProperties(),
                 ) {
                     RemovePlatformDialogDefaultEffects()
+                    DialogReleaseInput(release = !show)
                     WindowNavigationEventScope {
                         ProvideHostWindowBackdrop(hostBackdrop.value) {
                             hostContent()
@@ -160,6 +162,7 @@ fun WindowBottomSheet(
         panelPaddingBottom = panelPaddingBottom,
         headerBottomPadding = headerBottomPadding,
         backdropReady = { !blurActive || hostBackdrop.value != null },
+        windowed = true,
         content = {
             CompositionLocalProvider(
                 LocalDismissState provides {

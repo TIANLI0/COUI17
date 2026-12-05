@@ -103,6 +103,16 @@ actual fun DialogTouchPassThrough(passTouches: () -> Boolean) {
     }
 }
 
+@Composable
+actual fun DialogReleaseInput(release: Boolean) {
+    val window = (LocalView.current.parent as? DialogWindowProvider)?.window
+    DisposableEffect(window, release) {
+        val flags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        if (release) window?.addFlags(flags)
+        onDispose { if (release) window?.clearFlags(flags) }
+    }
+}
+
 /**
  * The dialog window draws edge to edge and so takes over the system bars, but it starts from the
  * platform default appearance (light icons). Copy the host activity's light status / navigation bar

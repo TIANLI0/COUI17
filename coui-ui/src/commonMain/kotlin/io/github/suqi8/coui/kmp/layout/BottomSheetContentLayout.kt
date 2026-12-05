@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.tappableElement
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -84,7 +85,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -132,6 +135,7 @@ import io.github.suqi8.coui.kmp.squircle.SquircleShape
 import io.github.suqi8.coui.kmp.squircle.isSquircleEnabled
 import io.github.suqi8.coui.kmp.squircle.squircleSurface
 import io.github.suqi8.coui.kmp.theme.COUITheme
+import io.github.suqi8.coui.kmp.theme.LocalContentColor
 import io.github.suqi8.coui.kmp.theme.LocalDismissState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -219,9 +223,11 @@ internal fun BottomSheetContentLayout(
     headerBottomPadding: Dp = BottomSheetDefaults.PanelPaddingBottom,
     dismissOffsetFraction: Float = BottomSheetDefaults.DismissOffsetFraction,
     backdropReady: () -> Boolean = { true },
+    windowed: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    val animationProgress = remember { Animatable(0f, visibilityThreshold = 0.0001f) }
+    val animationProgress = remember { Animatable(0f) }
+    val scrimProgress = remember { Animatable(0f) }
     val dimAlpha = remember { mutableFloatStateOf(1f) }
     val dragOffsetY = remember { Animatable(0f) }
     val contentScrollOffsetPx = remember { mutableFloatStateOf(0f) }
@@ -231,51 +237,57 @@ internal fun BottomSheetContentLayout(
     val density = LocalDensity.current
     val windowInfo = LocalWindowInfo.current
     val sheetHeightPx = remember { mutableIntStateOf(0) }
+    val navigationInset = WindowInsets.tappableElement
+    val translationForHeight: (Float) -> Float = remember {
+        { height -> height * (1f - animationProgress.value) + dragOffsetY.value }
+    }
+    val observeSheetTranslation: () -> Float = remember(translationForHeight) {
+        { translationForHeight(sheetHeightPx.intValue.toFloat()) }
+    }
 
     LaunchedEffect(show) {
         // COUI samples the panel/container heights when the animation starts; mirror that
         // with a one-shot read (no recomposition subscription).
-        val containerPx = windowInfo.containerSize.height.toFloat()
-        val peekPx = with(density) { PanelPeekHeight.toPx() }
+        val containerPx = (windowInfo.containerSize.height - with(density) { (topInset ?: 0.dp).toPx() }).coerceAtLeast(0f)
+        val peek = if (windowed && navigationInset.getBottom(density) > 0) 110.dp else PanelPeekHeight
+        val peekPx = with(density) { peek.toPx() }
         if (show) {
+            if (!internalVisible.value) {
+                animationProgress.snapTo(0f)
+                scrimProgress.snapTo(0f)
+                dragOffsetY.snapTo(0f)
+                dimAlpha.floatValue = 1f
+                contentScrollOffsetPx.floatValue = 0f
+            }
             internalVisible.value = true
-            dragOffsetY.snapTo(0f)
-            dimAlpha.floatValue = 1f
-            contentScrollOffsetPx.floatValue = 0f
-            val travelPx = snapshotFlow { sheetHeightPx.intValue }.first { it > 0 }.toFloat()
+            snapshotFlow { sheetHeightPx.intValue }.first { it > 0 }
             if (!currentBackdropReady()) {
-                withTimeoutOrNull(40L) {
+                withTimeoutOrNull(80L) {
                     snapshotFlow { currentBackdropReady() }.first { it }
                 }
             }
-            animationProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = couiPanelSlideSpring(
-                    entering = true,
-                    travelPx = travelPx,
-                    containerPx = containerPx,
-                    peekPx = peekPx,
-                ),
-            )
-        } else {
-            if (!internalVisible.value) return@LaunchedEffect
-            if (dragOffsetY.value > 0f) {
-                // Sheet already dragged off-screen — snap immediately
-                animationProgress.snapTo(0f)
-            } else {
-                val travelPx = sheetHeightPx.intValue.takeIf { it > 0 }?.toFloat() ?: containerPx
-                // Button/back dismiss — animate normally
-                animationProgress.animateTo(
-                    targetValue = 0f,
-                    animationSpec = couiPanelSlideSpring(
-                        entering = false,
-                        travelPx = travelPx,
-                        containerPx = containerPx,
-                        peekPx = peekPx,
-                    ),
-                )
-            }
+        } else if (!internalVisible.value) {
+            return@LaunchedEffect
+        }
+
+        val travelPx = sheetHeightPx.intValue.toFloat().coerceAtLeast(1f)
+        if (dragOffsetY.value != 0f) {
+            // Change targets from the last drawn position, including a partially completed drag.
+            animationProgress.snapTo(animationProgress.value - dragOffsetY.value / travelPx)
+            dragOffsetY.snapTo(0f)
+        }
+        scrimProgress.snapTo(scrimProgress.value * dimAlpha.floatValue)
+        dimAlpha.floatValue = 1f
+
+        val target = if (show) 1f else 0f
+        val slide = couiPanelSlideSpring(show, travelPx, containerPx, peekPx)
+        coroutineScope {
+            launch { scrimProgress.animateTo(target, slide) }
+            animationProgress.animateTo(target, slide)
+        }
+        if (!show) {
             internalVisible.value = false
+            sheetHeightPx.intValue = 0
             currentOnDismissFinished?.invoke()
         }
     }
@@ -303,6 +315,14 @@ internal fun BottomSheetContentLayout(
     }
 
     popupHost(internalVisible.value) {
+        val entered by remember { derivedStateOf { animationProgress.value == 1f && !animationProgress.isRunning } }
+        val dark = COUITheme.colorScheme.background.luminance() < 0.5f
+        val hostBackdrop = LocalBackdrop.current
+        val windowGlass = if (windowed && hostBackdrop != null && isRuntimeShaderSupported() && isBlurEnabled()) {
+            rememberWindowSheetGlass(observeSheetTranslation)
+        } else {
+            null
+        }
         val navigationEventState = rememberNavigationEventState(currentInfo = NavigationEventInfo.None)
         NavigationBackHandler(
             state = navigationEventState,
@@ -310,15 +330,17 @@ internal fun BottomSheetContentLayout(
             onBackCancelled = { coroutineScope.launch { resetGesture() } },
             onBackCompleted = {
                 if (allowDismiss) {
-                    coroutineScope.launch {
-                        val windowHeightPx = windowInfo.containerSize.height.toFloat()
-                        animateDismissOffScreen(
-                            dragOffsetY = dragOffsetY,
-                            sheetHeightPx = sheetHeightPx.intValue,
-                            windowHeightPx = windowHeightPx,
-                            dimAlpha = dimAlpha,
-                        ) {
-                            requestDismiss()
+                    if (!entered || dragOffsetY.value == 0f) {
+                        requestDismiss()
+                    } else {
+                        coroutineScope.launch {
+                            animateDismissOffScreen(
+                                dragOffsetY = dragOffsetY,
+                                sheetHeightPx = sheetHeightPx.intValue,
+                                windowHeightPx = windowInfo.containerSize.height.toFloat(),
+                                dimAlpha = dimAlpha,
+                                onDismiss = requestDismiss,
+                            )
                         }
                     }
                 } else {
@@ -327,7 +349,8 @@ internal fun BottomSheetContentLayout(
             },
         )
 
-        LaunchedEffect(allowDismiss) {
+        LaunchedEffect(show, entered, allowDismiss) {
+            if (!show || !entered) return@LaunchedEffect
             // Collect inside a single coroutine so the per-frame `transitionState` ticks during a
             // back gesture do not cancel/relaunch the LaunchedEffect on every progress update.
             snapshotFlow { navigationEventState.transitionState }
@@ -346,22 +369,26 @@ internal fun BottomSheetContentLayout(
         }
 
         if (enableWindowDim) {
-            // COUI drives the mask alpha with the same spring as the panel slide,
-            // which multiplying by `animationProgress` reproduces here.
-            val baseColor = COUITheme.colorScheme.windowDimming
+            val baseColor = if (windowed) {
+                Color.Black.copy(alpha = if (dark) 0.6f else 0.2f)
+            } else {
+                COUITheme.colorScheme.windowDimming
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .drawBehind {
-                        drawRect(baseColor.copy(alpha = baseColor.alpha * dimAlpha.floatValue * animationProgress.value))
+                        val alpha = (dimAlpha.floatValue * scrimProgress.value).coerceIn(0f, 1f)
+                        drawRect(baseColor.copy(alpha = baseColor.alpha * alpha))
                     },
             )
         }
 
-        val outsideDismissible = allowDismiss && dismissOnClickOutside
+        val outsideDismissible = entered && allowDismiss && dismissOnClickOutside
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .clipToBounds()
                 // Key on the flags so the gesture coroutine restarts with the latest closure
                 // when the consumer toggles them; otherwise the in-flight detector keeps the stale value.
                 .then(
@@ -390,56 +417,65 @@ internal fun BottomSheetContentLayout(
                 ),
             contentAlignment = Alignment.BottomCenter,
         ) {
+            if (windowGlass != null && hostBackdrop != null) {
+                WindowSheetGlassSource(
+                    windowGlass,
+                    hostBackdrop,
+                    dark = dark,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
             val sheetModifier = modifier.graphicsLayer {
-                val progress = animationProgress.value
-                translationY = size.height * (1f - progress) + dragOffsetY.value
+                translationY = translationForHeight(size.height)
             }
 
-            BottomSheetContent(
-                title = title,
-                subtitle = subtitle,
-                backgroundColor = backgroundColor,
-                cornerRadius = cornerRadius,
-                sheetMaxWidth = sheetMaxWidth,
-                outsideMargin = outsideMargin,
-                insideMargin = insideMargin,
-                defaultWindowInsetsPadding = defaultWindowInsetsPadding,
-                dragHandleColor = dragHandleColor,
-                showDragHandle = showDragHandle,
-                showInMaxHeight = showInMaxHeight,
-                allowDismiss = allowDismiss,
-                draggable = draggable,
-                enablePullUp = enablePullUp,
-                topScrollBlur = topScrollBlur,
-                sheetHeightPx = sheetHeightPx,
-                dragOffsetY = dragOffsetY,
-                contentScrollOffsetPx = contentScrollOffsetPx,
-                dimAlpha = dimAlpha,
-                dragSnapChannel = dragSnapChannel,
-                onDismissRequest = {
-                    if (allowDismiss) {
-                        requestDismiss()
-                    }
-                },
-                modifier = sheetModifier,
-                topInset = topInset,
-                panelPaddingBottom = panelPaddingBottom,
-                headerBottomPadding = headerBottomPadding,
-                dismissOffsetFraction = dismissOffsetFraction,
-                enableNestedScroll = enableNestedScroll,
-                allowTouches = show,
-                startAction = startAction?.let { action ->
-                    { CompositionLocalProvider(LocalDismissState provides requestDismiss) { action() } }
-                },
-                endAction = endAction?.let { action ->
-                    { CompositionLocalProvider(LocalDismissState provides requestDismiss) { action() } }
-                },
-                content = {
-                    CompositionLocalProvider(LocalDismissState provides requestDismiss) {
-                        PopupBarrierBoundary(content)
-                    }
-                },
-            )
+            CompositionLocalProvider(LocalWindowSheetGlass provides windowGlass) {
+                BottomSheetContent(
+                    title = title,
+                    subtitle = subtitle,
+                    backgroundColor = backgroundColor,
+                    cornerRadius = cornerRadius,
+                    sheetMaxWidth = sheetMaxWidth,
+                    outsideMargin = outsideMargin,
+                    insideMargin = insideMargin,
+                    defaultWindowInsetsPadding = defaultWindowInsetsPadding,
+                    dragHandleColor = dragHandleColor,
+                    showDragHandle = showDragHandle,
+                    showInMaxHeight = showInMaxHeight,
+                    allowDismiss = allowDismiss,
+                    draggable = draggable,
+                    enablePullUp = enablePullUp,
+                    topScrollBlur = topScrollBlur,
+                    sheetHeightPx = sheetHeightPx,
+                    dragOffsetY = dragOffsetY,
+                    contentScrollOffsetPx = contentScrollOffsetPx,
+                    dimAlpha = dimAlpha,
+                    dragSnapChannel = dragSnapChannel,
+                    onDismissRequest = {
+                        if (allowDismiss) {
+                            requestDismiss()
+                        }
+                    },
+                    modifier = sheetModifier,
+                    topInset = topInset,
+                    panelPaddingBottom = panelPaddingBottom,
+                    headerBottomPadding = headerBottomPadding,
+                    dismissOffsetFraction = dismissOffsetFraction,
+                    enableNestedScroll = enableNestedScroll,
+                    allowTouches = show && entered,
+                    startAction = startAction?.let { action ->
+                        { CompositionLocalProvider(LocalDismissState provides requestDismiss) { action() } }
+                    },
+                    endAction = endAction?.let { action ->
+                        { CompositionLocalProvider(LocalDismissState provides requestDismiss) { action() } }
+                    },
+                    content = {
+                        CompositionLocalProvider(LocalDismissState provides requestDismiss) {
+                            PopupBarrierBoundary(content)
+                        }
+                    },
+                )
+            }
         }
     }
 }
@@ -562,8 +598,8 @@ internal fun BottomSheetContent(
                 // below the midpoint of its visible height (`releasedLow`: top > (parentHeight +
                 // expandedOffset) / 2) or flung down faster than 500 px/s (with |vx| < |vy|).
                 // There is no release projection.
-                val shouldDismiss = allowDismiss && sheetHeightPx.intValue > 0 &&
-                    (currentOffset >= visiblePx * dismissOffsetFraction || velocity > SIGNIFICANT_VELOCITY_PX)
+                val shouldDismiss = allowDismiss && sheetHeightPx.intValue > 0 && currentOffset > 0f &&
+                    velocity >= 0f && (currentOffset >= visiblePx * dismissOffsetFraction || velocity > SIGNIFICANT_VELOCITY_PX)
 
                 try {
                     if (shouldDismiss) {
@@ -777,7 +813,7 @@ private fun BottomSheetColumn(
     }
     // A panel full of content stops a little below the status bar instead of butting against it,
     // so its rounded top edge and toolbar read as a sheet over the page, not part of the bar.
-    val maxSheetHeight = windowHeight - topInset - BottomSheetDefaults.MaxHeightTopGap
+    val maxSheetHeight = (windowHeight - topInset - BottomSheetDefaults.MaxHeightTopGap).coerceAtLeast(0.dp)
     // ColorOS 17 frosts every panel: `COUIBottomSheetDialog.initBlurParams()` feeds
     // `COUIBackgroundBlurBuilder` the two-tone recipe `coui_bottomdialog_list_mix_blur_*` +
     // `coui_bottomdialog_list_blend_blur_*` at `coui_bottomdialog_blur_radius`, and
@@ -791,7 +827,10 @@ private fun BottomSheetColumn(
         squircleEnabled = isSquircleEnabled(),
         weight = BottomSheetDefaults.CornerWeight,
     )
-    val panelSurface = Modifier.couiGlassSurface(
+    val glass = LocalWindowSheetGlass.current
+    val panelSurface = if (glass != null) {
+        with(glass) { Modifier.clip(panelShape).sample(backgroundColor) }
+    } else Modifier.couiGlassSurface(
         backdrop = LocalBackdrop.current,
         shape = panelShape,
         containerColor = backgroundColor,
@@ -1045,7 +1084,11 @@ private fun BoxScope.OverscrollBackground(
                 .fillMaxWidth()
                 .height(with(density) { overscrollOffsetPx.toDp() } + 1.dp)
                 .padding(horizontal = outsideMargin.width)
-                .background(backgroundColor),
+                .then(
+                    LocalWindowSheetGlass.current?.let { glass ->
+                        with(glass) { Modifier.clipToBounds().sample(backgroundColor, followsSheet = false) }
+                    } ?: Modifier.background(backgroundColor),
+                ),
         )
     }
 }
@@ -1090,17 +1133,23 @@ private fun pullUpLimitPx(windowHeightPx: Float, sheetHeightPx: Float, density: 
  * ratio 1 and a response interpolated by the travel fraction `(travel - peek) / (container - peek)`
  * between 0.25 and 0.45 when showing, between 0.18 and 0.37 when hiding.
  */
-private fun <T> couiPanelSlideSpring(
+private fun couiPanelSlideSpring(
     entering: Boolean,
     travelPx: Float,
     containerPx: Float,
     peekPx: Float,
-): SpringSpec<T> {
+): SpringSpec<Float> {
     val small = if (entering) 0.25f else 0.18f
     val large = if (entering) 0.45f else 0.37f
     val denominator = containerPx - peekPx
     val fraction = if (denominator > 0f) ((travelPx - peekPx) / denominator).coerceIn(0f, 1f) else 1f
-    return folmeSpring(damping = 1f, response = small + (large - small) * fraction)
+    // COUI-Kit's spring settles at pixel precision. Our spring animates progress, so convert one
+    // pixel to progress to keep a tall sheet from skipping the last part of its upward travel.
+    return folmeSpring(
+        damping = 1f,
+        response = small + (large - small) * fraction,
+        visibilityThreshold = 1f / travelPx,
+    )
 }
 
 /**
@@ -1135,7 +1184,7 @@ private fun CoroutineScope.animateHandlePressRelease(pressAlpha: Animatable<Floa
  * COUI panels that ship no drag view (`coui_panel_content_layout` with a toolbar only) still start
  * their toolbar one top inset below the panel edge.
  */
-private val HiddenHandleStripHeight = 10.dp
+private val HiddenHandleStripHeight = 11.dp
 
 /**
  * Drag handle strip at the top of the sheet, matching the COUI panel drag view: a fixed
@@ -1307,10 +1356,9 @@ private fun TitleAndActionsRow(
 }
 
 /**
- * Animate the sheet off-screen, updating dim alpha along the way.
- * Dismisses as soon as the sheet leaves the viewport (offset >= sheetHeight).
+ * Settles the gesture to the first fully hidden position and fades out the remaining scrim.
  */
-private suspend fun CoroutineScope.animateDismissOffScreen(
+private suspend fun animateDismissOffScreen(
     dragOffsetY: Animatable<Float, *>,
     sheetHeightPx: Int,
     windowHeightPx: Float,
@@ -1318,11 +1366,10 @@ private suspend fun CoroutineScope.animateDismissOffScreen(
     velocity: Float = 0f,
     onDismiss: () -> Unit,
 ) {
-    val sheetHeight = sheetHeightPx.toFloat()
+    val sheetHeight = sheetHeightPx.takeIf { it > 0 }?.toFloat() ?: windowHeightPx
     val startOffset = dragOffsetY.value
     val startAlpha = dimAlpha.floatValue
-    // The scrim left over from the drag (parent-height divisor) fades out as the panel leaves.
-    val fadeSpanPx = (if (sheetHeight > 0) sheetHeight else windowHeightPx) - startOffset
+    val fadeSpanPx = sheetHeight - startOffset
     // COUIBottomSheetBehavior.startSettleRunnable(STATE_HIDDEN): response 0.18 + 0.19 × the share
     // of the parent still covered by the panel at release, so a panel dragged further leaves faster.
     val remainingFraction = if (windowHeightPx > 0f && sheetHeight > 0f) {
@@ -1330,19 +1377,17 @@ private suspend fun CoroutineScope.animateDismissOffScreen(
     } else {
         1f
     }
-    val settleJob = launch {
+    if (fadeSpanPx > 0f) {
         dragOffsetY.animateTo(
-            targetValue = windowHeightPx,
+            targetValue = sheetHeight,
             animationSpec = folmeSpring(damping = 1f, response = 0.18f + 0.19f * remainingFraction),
             initialVelocity = velocity,
         ) {
-            val progress = if (fadeSpanPx > 0f) ((value - startOffset) / fadeSpanPx).coerceIn(0f, 1f) else 1f
+            val progress = ((value - startOffset) / fadeSpanPx).coerceIn(0f, 1f)
             dimAlpha.floatValue = startAlpha * (1f - progress)
         }
     }
-    snapshotFlow { dragOffsetY.value }
-        .first { sheetHeight > 0 && it >= sheetHeight }
-    settleJob.cancel()
+    dimAlpha.floatValue = 0f
     onDismiss()
 }
 
@@ -1600,7 +1645,7 @@ object BottomSheetDefaults {
      * 17.0.1 phone (Clock's new-alarm panel). `COUIListBottomSheetDialog` alone uses 50dp
      * (`coui_list_dialog_toolbar_height`).
      */
-    val HeaderHeight = 52.dp
+    val HeaderHeight = 50.dp
 
     /** The room a panel of maximum height leaves between its top edge and the status bar. */
     val MaxHeightTopGap = 8.dp
@@ -1689,7 +1734,7 @@ fun SheetActionButton(
             modifier = Modifier.size(BottomSheetDefaults.ActionButtonSize),
             contentAlignment = Alignment.Center,
         ) {
-            content()
+            CompositionLocalProvider(LocalContentColor provides sheetToolbarForeground(enabled), content = content)
         }
     }
 }
@@ -1716,6 +1761,17 @@ fun SheetCloseCapsule(
     text: String = LocalSheetCloseLabel.current,
     enabled: Boolean = true,
 ) {
+    SheetActionCapsule(text = text, onClick = onClick, modifier = modifier, enabled = enabled)
+}
+
+/** A labeled glass action in the sheet toolbar, using the same material as its close button. */
+@Composable
+fun SheetActionCapsule(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
     SheetToolbarButtonSurface(
         onClick = onClick,
         modifier = modifier,
@@ -1735,10 +1791,17 @@ fun SheetCloseCapsule(
                 fontSize = 14.sp,
                 lineHeight = 14.sp,
                 fontWeight = FontWeight.Medium,
-                color = COUITheme.colorScheme.onBackground,
+                color = sheetToolbarForeground(enabled),
             )
         }
     }
+}
+
+@Composable
+private fun sheetToolbarForeground(enabled: Boolean): Color {
+    val dark = COUITheme.colorScheme.background.luminance() < 0.5f
+    val foreground = if (dark) Color(0xE6FFFFFF) else Color(0xE6000000)
+    return if (enabled) foreground else foreground.copy(alpha = foreground.alpha * 0.38f)
 }
 
 /** `COUIMaskEffectDrawable`: quick taps reach 70% press wash before fading out. */
@@ -1747,7 +1810,7 @@ private const val TOOLBAR_BUTTON_MIN_WASH_PROGRESS = 0.7f
 private class ToolbarButtonWashThresholdReached : CancellationException()
 
 /**
- * The toolbar button surface shared by [SheetActionButton] and [SheetCloseCapsule], aligned with
+ * The toolbar button surface shared by [SheetActionButton] and [SheetActionCapsule], aligned with
  * ColorOS 17's `ToolbarMaterialEffectDelegate` (`setIsDrawableMaterialEffect(true)` in
  * `COUIPanelFragment`):
  * - `BLUR_WINDOW_VIEW_BG_COLOR_DARK` (`#333333`) / `_LIGHT` (`#F0F0F0`) on blurred panels, and
@@ -1768,6 +1831,7 @@ internal fun SheetToolbarButtonSurface(
     content: @Composable () -> Unit,
 ) {
     val isDark = COUITheme.colorScheme.background.luminance() < 0.5f
+    val glass = LocalWindowSheetGlass.current
     val blurActive = isBlurEnabled() && LocalBackdrop.current != null
     val fill = if (blurActive) {
         if (isDark) Color(0xFF333333) else Color(0xFFF0F0F0)
@@ -1838,7 +1902,14 @@ internal fun SheetToolbarButtonSurface(
             },
         )
         .clip(buttonShape)
-        .background(fill)
+        .then(
+            if (glass != null) {
+                val tint = if (isDark) Color(0xBF333333) else Color(0x99F0F0F0)
+                with(glass) { Modifier.sample(fallback = fill, tint = tint) }
+            } else {
+                Modifier.background(fill)
+            },
+        )
         .drawBehind {
             if (pressFraction > 0f) {
                 drawRect(color = pressColor.copy(alpha = pressColor.alpha * pressFraction))
@@ -1886,7 +1957,10 @@ internal fun SheetToolbarButtonSurface(
                         onClick = { currentOnClick() },
                     )
                 } else {
-                    Modifier
+                    Modifier.semantics {
+                        role = Role.Button
+                        disabled()
+                    }
                 },
             ),
         contentAlignment = Alignment.Center,
