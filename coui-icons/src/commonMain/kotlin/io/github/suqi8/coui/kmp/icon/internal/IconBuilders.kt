@@ -18,7 +18,6 @@ import androidx.compose.ui.unit.dp
 
 internal const val DUAL_TONE_SECONDARY_ALPHA = 0.38f
 internal const val UNIFIED_STROKE_WIDTH = 1.8f
-internal const val STANDARD_STROKE_WIDTH = 1.9f
 
 internal data class VectorLayer(
     val path: String,
@@ -65,6 +64,7 @@ internal fun outlineVector(
     strokeWidth: Float = UNIFIED_STROKE_WIDTH,
     strokeLineCap: StrokeCap = StrokeCap.Round,
     strokeLineJoin: StrokeJoin = StrokeJoin.Round,
+    autoMirror: Boolean = false,
 ): ImageVector =
     ImageVector.Builder(
         name = name,
@@ -72,6 +72,7 @@ internal fun outlineVector(
         defaultHeight = 24.dp,
         viewportWidth = 24f,
         viewportHeight = 24f,
+        autoMirror = autoMirror,
     ).apply {
         paths.forEach { pathData ->
             addPath(
@@ -86,9 +87,10 @@ internal fun outlineVector(
 
 internal fun outlineVector(
     name: String,
-    strokeWidth: Float = STANDARD_STROKE_WIDTH,
+    strokeWidth: Float = UNIFIED_STROKE_WIDTH,
     strokeLineCap: StrokeCap = StrokeCap.Round,
     strokeLineJoin: StrokeJoin = StrokeJoin.Round,
+    autoMirror: Boolean = false,
     shape: PathBuilder.() -> Unit,
 ): ImageVector =
     ImageVector.Builder(
@@ -97,6 +99,7 @@ internal fun outlineVector(
         defaultHeight = 24.dp,
         viewportWidth = 24f,
         viewportHeight = 24f,
+        autoMirror = autoMirror,
     ).apply {
         path(
             stroke = SolidColor(Color.Black),
@@ -116,6 +119,7 @@ internal fun solidVector(
     viewportHeight: Float = 24f,
     fillAlpha: Float = 1f,
     evenOdd: Boolean = false,
+    autoMirror: Boolean = false,
 ): ImageVector =
     ImageVector.Builder(
         name = name,
@@ -123,6 +127,7 @@ internal fun solidVector(
         defaultHeight = defaultHeight,
         viewportWidth = viewportWidth,
         viewportHeight = viewportHeight,
+        autoMirror = autoMirror,
     ).addPath(
         pathData = addPathNodes(path),
         fill = SolidColor(Color.Black),
@@ -132,6 +137,7 @@ internal fun solidVector(
 
 internal fun solidVector(
     name: String,
+    autoMirror: Boolean = false,
     shape: PathBuilder.() -> Unit,
 ): ImageVector =
     ImageVector.Builder(
@@ -140,6 +146,7 @@ internal fun solidVector(
         defaultHeight = 24.dp,
         viewportWidth = 24f,
         viewportHeight = 24f,
+        autoMirror = autoMirror,
     ).apply {
         path(
             fill = SolidColor(Color.Black),

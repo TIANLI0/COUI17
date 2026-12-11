@@ -328,7 +328,7 @@ index 9ca5d60..11c16fa 100644
  /**
   * Draws the app bar material through the platform's own backdrop blur.
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
-index 0aae73b..92dff8f 100644
+index 33508460..39dee56d 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
 @@ -38,7 +38,6 @@ import androidx.compose.ui.util.fastFirst
@@ -338,22 +338,34 @@ index 0aae73b..92dff8f 100644
 -import io.github.suqi8.coui.kmp.blur.BlurDefaults
  import io.github.suqi8.coui.kmp.blur.DelegatingBackdrop
  import io.github.suqi8.coui.kmp.blur.InternalCouiBlurApi
- import io.github.suqi8.coui.kmp.blur.LocalBackdrop
-@@ -578,16 +577,31 @@ internal fun AppBarMaterialLayout(
+ import io.github.suqi8.coui.kmp.blur.LayerBackdrop
+@@ -603,27 +602,32 @@ internal fun AppBarMaterialLayout(
      content: @Composable BoxScope.() -> Unit,
  ) {
      val density = LocalDensity.current
 -    val blurEnabled = isBlurEnabled()
+-    val fastGlass = LocalTransitionFastGlass.current
 -    val extraHeightPx = if (blurEnabled) with(density) { extraHeight.roundToPx() } else 0
 -    val activeFraction = if (materialEnabled && blurEnabled) scrollFraction else ZeroBlurFraction
+-    val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
+-    val gradientColor = resolveAppBarGradientColor(containerColor, isDarkTheme)
+-    val currentActiveFraction = rememberUpdatedState(activeFraction)
+     val externalRecorder = LocalAppBarMaterialRecorder.current
+-    val allowPlatform = platformRenderer && externalRecorder == null
+-    val willUsePlatform = shouldUsePlatformAppBarMaterial(
+-        platformRenderer = allowPlatform,
++    val fastGlass = LocalTransitionFastGlass.current
 +    val blurEnabled = materialEnabled && isBlurEnabled()
 +    val usePlatform = shouldUsePlatformAppBarMaterial(
-+        platformRenderer = platformRenderer,
-+        platformLocalEnabled = LocalPlatformAppBarMaterialEnabled.current,
-+        squircleClippedHost = LocalSquircleClippedHost.current,
-+        blurEnabled = blurEnabled,
-+        hasDefaultRamp = materialRamp == AppBarMaterialRamp(),
-+        hasBackdrop = backdrop != null,
++        platformRenderer = platformRenderer && externalRecorder == null,
+         platformLocalEnabled = LocalPlatformAppBarMaterialEnabled.current,
+         squircleClippedHost = LocalSquircleClippedHost.current,
+         blurEnabled = blurEnabled,
+         hasDefaultRamp = materialRamp == AppBarMaterialRamp(),
+         hasBackdrop = backdrop != null,
+-    ) && rememberPlatformAppBarBackdropRenderer() != null
+-
+-    val recordComposeMaterial = materialEnabled && blurEnabled && !fastGlass && backdrop != null && !willUsePlatform &&
 +    )
 +    val native = if (usePlatform) {
 +        rememberPlatformAppBarBackdropRenderer()
@@ -364,12 +376,22 @@ index 0aae73b..92dff8f 100644
 +    val hasBlurSource = native != null || blurBackdrop != null
 +    val extraHeightPx = if (hasBlurSource) with(density) { extraHeight.roundToPx() } else 0
 +    val activeFraction = if (hasBlurSource) scrollFraction else ZeroBlurFraction
-     val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
-     val gradientColor = resolveAppBarGradientColor(containerColor, isDarkTheme)
-     val currentActiveFraction = rememberUpdatedState(activeFraction)
--    val veiledBackdrop = if (materialEnabled && blurEnabled && backdrop != null) {
++    val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
++    val gradientColor = resolveAppBarGradientColor(containerColor, isDarkTheme)
++    val currentActiveFraction = rememberUpdatedState(activeFraction)
++    val recordComposeMaterial = !fastGlass && blurBackdrop != null && native == null &&
+         (!preferFastAnimatingFloatingSurfaces || externalRecorder != null)
+-    val upstreamLayer = if (recordComposeMaterial) backdrop.unwrapLayerBackdrop() else null
++    val upstreamLayer = if (recordComposeMaterial) blurBackdrop.unwrapLayerBackdrop() else null
+     val recordedMaterialLayer = if (recordComposeMaterial) {
+         externalRecorder ?: if (upstreamLayer != null) {
+             rememberLayerBackdrop(upstream = upstreamLayer)
+@@ -642,9 +646,9 @@ internal fun AppBarMaterialLayout(
+     // Fallback synthetic veil when the platform window-surface blur renderer is active (cannot be
+     // captured into a Compose GraphicsLayer).
+-    val veiledBackdrop = if (recordedBackdrop == null && materialEnabled && blurEnabled && backdrop != null) {
 -        remember(backdrop, gradientColor, isDarkTheme, materialRamp.alphaMidFraction) {
-+    val veiledBackdrop = if (blurBackdrop != null) {
++    val veiledBackdrop = if (recordedBackdrop == null && blurBackdrop != null) {
 +        remember(blurBackdrop, gradientColor, isDarkTheme, materialRamp.alphaMidFraction) {
              AppBarVeiledBackdrop(
 -                upstreamBackdrop = backdrop,
@@ -377,19 +399,19 @@ index 0aae73b..92dff8f 100644
                  veilColor = gradientColor,
                  isDarkTheme = isDarkTheme,
                  alphaMidFraction = materialRamp.alphaMidFraction,
-@@ -613,9 +627,9 @@ internal fun AppBarMaterialLayout(
+@@ -671,9 +675,9 @@ internal fun AppBarMaterialLayout(
                  AppBarMaterial(
                      modifier = Modifier.layoutId("material"),
                      containerColor = containerColor,
 -                    backdrop = backdrop,
 +                    backdrop = blurBackdrop,
                      scrollFraction = scrollFraction,
--                    platformRenderer = platformRenderer,
+-                    platformRenderer = allowPlatform,
 +                    native = native,
                      materialRamp = materialRamp,
+                     recordTo = recordedMaterialLayer,
                  )
-             }
-@@ -657,65 +671,20 @@ internal fun AppBarMaterialLayout(
+@@ -716,66 +720,21 @@ internal fun AppBarMaterialLayout(
      }
  }
  
@@ -417,6 +439,7 @@ index 0aae73b..92dff8f 100644
 -    scrollFraction: () -> Float = { 1f },
 -    platformRenderer: Boolean = true,
 -    materialRamp: AppBarMaterialRamp = AppBarMaterialRamp(),
+-    recordTo: LayerBackdrop? = null,
 +private fun AppBarMaterial(
 +    modifier: Modifier,
 +    containerColor: Color,
@@ -424,6 +447,7 @@ index 0aae73b..92dff8f 100644
 +    scrollFraction: () -> Float,
 +    native: AppBarBackdropRenderer?,
 +    materialRamp: AppBarMaterialRamp,
++    recordTo: LayerBackdrop?,
  ) {
      val density = LocalDensity.current
 -    val blurEnabled = isBlurEnabled()
@@ -463,7 +487,7 @@ index 0aae73b..92dff8f 100644
      if (native != null) {
          native.Material(
              containerColor = gradientColor,
-@@ -725,17 +694,14 @@ internal fun AppBarMaterial(
+@@ -785,17 +744,14 @@ internal fun AppBarMaterial(
          )
          return
      }
@@ -488,7 +512,7 @@ index 0aae73b..92dff8f 100644
                  Modifier.progressiveTextureBlur(
                      backdrop = backdrop,
                      shape = RectangleShape,
-@@ -749,10 +715,10 @@ internal fun AppBarMaterial(
+@@ -809,10 +765,10 @@ internal fun AppBarMaterial(
                          endFraction = 1f,
                          curve = materialRamp.blurCurve,
                      ),

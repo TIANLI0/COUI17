@@ -46,6 +46,7 @@ internal fun Modifier.nativeMaterialEdge(
     conicCornerWeight: Float = 0f,
     squircleCornerWeight: Float = 0f,
     plainRim: Boolean = false,
+    applyCover: Boolean = false,
 ): Modifier {
     if (!isRuntimeShaderSupported()) return this
     val shader = remember { RuntimeShader(META_BALL_NATIVE_EDGE_SHADER) }
@@ -70,6 +71,7 @@ internal fun Modifier.nativeMaterialEdge(
         )
         shader.setFloatUniform("in_tint", tint.red, tint.green, tint.blue, tint.alpha)
         shader.setFloatUniform("in_plainRim", if (plainRim) 1f else 0f)
+        shader.setFloatUniform("in_applyCover", if (applyCover) 1f else 0f)
         layer.renderEffect = shader.nativeMaterialEdgeEffect()
         onDrawWithContent {
             layer.record { this@onDrawWithContent.drawContent() }

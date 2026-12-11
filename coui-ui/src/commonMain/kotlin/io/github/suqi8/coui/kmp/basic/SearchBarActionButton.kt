@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import io.github.suqi8.coui.kmp.blur.isBlurEnabled
 import io.github.suqi8.coui.kmp.squircle.isSquircleEnabled
 import io.github.suqi8.coui.kmp.theme.COUITheme
 
@@ -102,7 +103,8 @@ internal fun SearchBarActionButtonSurface(
     }
     // The system capsule: the fill, the glow cut-out and the press clip all trace the arc plus the
     // 1.5-radius easing tail measured on ColorOS 17 when squircleEnabled is active, or round rects.
-    val edgeModifier = if (stroke != null) {
+    val blurEnabled = isBlurEnabled()
+    val edgeModifier = if (stroke != null && blurEnabled) {
         Modifier.materialShadowEdgeBySize(
             stroke = stroke,
             cornerWeightFor = { width, height ->
@@ -113,7 +115,7 @@ internal fun SearchBarActionButtonSurface(
         Modifier
     }
     Box(modifier = modifier.height(SearchBarActionButtonDefaults.Height)) {
-        if (glowColor != null) {
+        if (glowColor != null && blurEnabled) {
             // Same outside-only layer the field uses: the capsule is punched out of the light.
             Box(
                 modifier = Modifier

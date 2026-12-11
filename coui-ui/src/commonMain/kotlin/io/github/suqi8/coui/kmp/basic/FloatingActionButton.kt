@@ -132,6 +132,7 @@ fun FloatingActionButton(
     val density = LocalDensity.current
     val squircleEnabled = isSquircleEnabled()
     val glass = backdrop != null && isBlurEnabled()
+    val blurEnabled = isBlurEnabled()
     val fillModifier = if (glass) {
         val layers = remember(containerColor, isDark) { FloatingActionButtonDefaults.fabBlurColors(containerColor, isDark) }
         Modifier.couiGlassSurface(
@@ -149,7 +150,7 @@ fun FloatingActionButton(
     }
     // Keep the rim SDF matched to the shape outline: circular CircleShape, continuous-curvature
     // SegmentCapsule / Squircle for non-circular shapes, and matching radius at runtime.
-    val rimModifier = if (edgeStroke != null) {
+    val rimModifier = if (edgeStroke != null && blurEnabled) {
         Modifier.materialShadowEdgeBySize(
             stroke = edgeStroke,
             cornerWeightFor = { width, height ->
@@ -190,7 +191,7 @@ fun FloatingActionButton(
     } else {
         Modifier
     }
-    val shadowModifier = if (causticShadowEnabled) {
+    val shadowModifier = if (causticShadowEnabled && blurEnabled) {
         val caustic = remember(containerColor) { FloatingActionButtonDefaults.causticColor(containerColor) }
         Modifier
             .shadow(

@@ -24,3 +24,5 @@ internal actual fun makeLinearShader(image: ImageBitmap): Shader = BitmapShader(
         filterMode = BitmapShader.FILTER_MODE_LINEAR
     }
 }
+
+internal actual val useOffscreenSquircleShaderMask: Boolean = true

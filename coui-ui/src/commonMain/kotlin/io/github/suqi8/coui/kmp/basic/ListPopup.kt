@@ -299,6 +299,7 @@ internal class PopupListGestureHost {
     /** Density-resolved thresholds published by [ListPopupColumn] for target corner resolution. */
     var singleLineMaxHeightPx: Float = 0f
     var tallRadiusPx: Float = 0f
+    var dividerBandHeightPx: Float = 0f
 
     private val highlightAlpha = Animatable(0f)
     private var alphaJob: Job? = null
@@ -460,10 +461,28 @@ internal class PopupListGestureHost {
         }
     }
 
+    private fun rowAtForDown(y: Float): PopupListItemHandle? {
+        ordered.firstOrNull { it.contains(y) }?.let { return it }
+        if (dividerBandHeightPx <= 0f || dividerOffsets.isEmpty()) return null
+        for ((index, bandTop) in dividerOffsets) {
+            if (y >= bandTop && y < bandTop + dividerBandHeightPx && index in ordered.indices && index + 1 < ordered.size) {
+                val above = ordered[index]
+                val below = ordered[index + 1]
+                val mid = bandTop + dividerBandHeightPx * 0.5f
+                return when {
+                    y < mid -> if (above.enabled) above else below
+                    below.enabled -> below
+                    else -> above
+                }
+            }
+        }
+        return null
+    }
+
     /** Enters the row under [y], if any. */
     fun onDown(y: Float, scope: CoroutineScope) {
         longPressConsumed = false
-        val target = sortedItems().firstOrNull { it.contains(y) }
+        val target = rowAtForDown(y)
         activeItem = target
         if (target != null && target.enabled) {
             placeHighlight(target, scope)
@@ -477,7 +496,7 @@ internal class PopupListGestureHost {
      * `RegionBasedLongPressDetector` only resolves rows that carry a long-click action: a main-menu
      * row with a submenu, or a sub-menu row whose item has a long-click listener.
      */
-    fun longPressTargetAt(y: Float): PopupListItemHandle? = sortedItems().firstOrNull { it.contains(y) && it.enabled && it.onLongClick != null }
+    fun longPressTargetAt(y: Float): PopupListItemHandle? = rowAtForDown(y)?.takeIf { it.enabled && it.onLongClick != null }
 
     /**
      * Whether [row] is still the pressed row, so the prepared long press may fire
@@ -729,11 +748,13 @@ fun ListPopupColumn(
 ) {
     val scrollState = rememberScrollState()
     val host = remember { PopupListGestureHost() }
-    with(LocalDensity.current) {
+    val verticalPaddingPx = with(LocalDensity.current) {
         // Matches COUI's whole-pixel `height == 2 * 20dp` threshold with a 1px rounding tolerance
         // for fractional densities (e.g. 3.875 px/dp: 155 vs 156).
         host.singleLineMaxHeightPx = PopupItemPressMaskRadius.toPx() * 2f + 1f
         host.tallRadiusPx = PopupItemPressMaskRadiusTall.toPx()
+        host.dividerBandHeightPx = PopupItemDividerBandHeight.roundToPx().toFloat()
+        PopupListVerticalPadding.toPx()
     }
     val coroutineScope = rememberCoroutineScope()
     val performHaptic = rememberCouiHaptic()
@@ -875,8 +896,19 @@ fun ListPopupColumn(
         modifier = Modifier
             .focusGroup()
             .height(IntrinsicSize.Min)
+            .popupListGestures(
+                host = host,
+                scrollState = scrollState,
+                verticalPaddingPx = verticalPaddingPx,
+                scope = coroutineScope,
+                touchSlop = touchSlop,
+                performHaptic = performHaptic,
+                enabled = interactionEnabled,
+            )
             // COUI pads the popup RecyclerView itself (coui_popup_list_padding_vertical) on top of
-            // the per-row padding. The band sits outside the scroller, i.e. clipToPadding stays on.
+            // the per-row padding. The band sits outside the scroller, i.e. clipToPadding stays on,
+            // while popupListGestures sits outside it so the 8dp top/bottom rim still routes to the
+            // first/last row instead of dropping through as an outside tap.
             .padding(vertical = PopupListVerticalPadding)
             // A closing popup stops scrolling as well, so a drag on the shrinking panel is the page's.
             // A disabled scroller is still a hit target, hence the frozen stand-in, which keeps the
@@ -888,7 +920,6 @@ fun ListPopupColumn(
                     Modifier.frozenVerticalScroll(scrollState)
                 },
             )
-            .popupListGestures(host, coroutineScope, touchSlop, performHaptic, interactionEnabled)
             .drawWithContent {
                 drawPopupItemHighlight(host, pressColor, squircleEnabled)
                 drawContent()
@@ -921,6 +952,8 @@ private fun Modifier.frozenVerticalScroll(state: ScrollState): Modifier = this
  */
 private fun Modifier.popupListGestures(
     host: PopupListGestureHost,
+    scrollState: ScrollState,
+    verticalPaddingPx: Float,
     scope: CoroutineScope,
     touchSlop: Float,
     performHaptic: (CouiHapticEffect) -> Unit,
@@ -930,16 +963,24 @@ private fun Modifier.popupListGestures(
     // would keep the page beneath from receiving the press that lands on the shrinking panel.
     this
 } else {
-    pointerInput(host) {
+    pointerInput(host, scrollState, verticalPaddingPx) {
+        fun toContentY(y: Float): Float {
+            val viewportHeight = (size.height - verticalPaddingPx * 2f).coerceAtLeast(0f)
+            val maxLocalY = (viewportHeight - 0.5f).coerceAtLeast(0f)
+            val localY = (y - verticalPaddingPx).coerceIn(0f, maxLocalY)
+            return localY + scrollState.value.toFloat()
+        }
+
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val downY = down.position.y
-            // A press that lands on a divider band or header still tracks: dragging into a row then
-            // picks it up, as COUITouchRecyclerView does for a DOWN with no selectable child.
-            host.onDown(downY, scope)
+            val downContentY = toContentY(downY)
+            // A press that lands on a divider band or the top/bottom vertical padding still
+            // resolves the nearest row inside the panel so taps near a row's outer edge select it.
+            host.onDown(downContentY, scope)
             // COUI COUIPopupListWindow's RegionBasedLongPressDetector: the row under the finger arms
             // a timer at DOWN and the long click fires once it elapses with the finger still on it.
-            val longPressRow = host.longPressTargetAt(downY)
+            val longPressRow = host.longPressTargetAt(downContentY)
             var longPressJob: Job? = null
             if (longPressRow != null) {
                 longPressJob = scope.launch {
@@ -970,22 +1011,23 @@ private fun Modifier.popupListGestures(
                         break
                     }
 
-                    // Resolve both axes and the final UP position. Leaving the list content (including
-                    // into its vertical padding, where COUI finds no child) cancels the row, while
-                    // returning during the same gesture restores dynamic selection.
+                    val dynamicSelection = !scrollState.canScrollForward && !scrollState.canScrollBackward
+                    host.isDynamicSelection = dynamicSelection
+
                     val inside = change.position.x >= 0f && change.position.x < size.width &&
                         change.position.y >= 0f && change.position.y < size.height
+                    val contentY = toContentY(change.position.y)
                     if (!inside) {
                         cancelLongPress()
                         host.cancel(scope)
-                    } else if (host.isDynamicSelection) {
-                        val crossing = host.willChangeRow(change.position.y)
-                        host.onMoveTo(change.position.y, scope)
+                    } else if (dynamicSelection) {
+                        val crossing = host.willChangeRow(contentY)
+                        host.onMoveTo(contentY, scope)
                         if (crossing) performHaptic(CouiHapticEffect.Switch)
                     }
                     // Leaving the target row cancels the pending long click
                     // (`RegionBasedLongPressDetector.isPointInTargetView`), even inside the list.
-                    if (longPressRow != null && !longPressRow.contains(change.position.y)) {
+                    if (longPressRow != null && !longPressRow.contains(contentY)) {
                         cancelLongPress()
                     }
 
@@ -1007,7 +1049,7 @@ private fun Modifier.popupListGestures(
                     }
 
                     val y = change.position.y
-                    if (!host.isDynamicSelection && abs(y - downY) > touchSlop) {
+                    if (!dynamicSelection && abs(y - downY) > touchSlop) {
                         // A drag that scrolls the list cancels the native detector through its
                         // CancelPredicate; the same move ends the selection here.
                         cancelLongPress()

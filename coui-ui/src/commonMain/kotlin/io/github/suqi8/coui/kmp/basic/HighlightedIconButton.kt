@@ -229,6 +229,11 @@ private fun HighlightedIconButtonContent(
     } else {
         Modifier
     }
+    val solidFillColor = lerp(
+        if (isDark) HighlightedIconButtonDefaults.SolidFillDark else HighlightedIconButtonDefaults.SolidFillLight,
+        Color.White,
+        HighlightedIconButtonDefaults.PressedFillBrighten * pressProgress,
+    )
 
     val lightShape = remember(size) { CenteredDiscShape(size) }
 
@@ -253,7 +258,7 @@ private fun HighlightedIconButtonContent(
                     shape = lightShape,
                     // TYPE_OPAQUE_SMALL_2, the toolbar key's press light.
                     lightParams = SpotLightDefaults.opaqueSmall2(isDark),
-                    lightEnabled = spotLightEnabled,
+                    lightEnabled = blurEnabled && spotLightEnabled,
                 )
                 .then(clickableModifier),
             contentAlignment = Alignment.Center,
@@ -265,7 +270,7 @@ private fun HighlightedIconButtonContent(
                 // `ToolbarMaterialEffectDelegate` casts `coui_caustic_color_1` under the key in both
                 // themes (#33FFFFFF dark, #2EFFFFFF light) beside the level-6 shadow; the light
                 // theme's drop halo below stands in for that shadow.
-                run {
+                if (blurEnabled) {
                     MaterialCausticShadow(
                         particles = listOf(
                             CausticShadowParticle(
@@ -281,51 +286,65 @@ private fun HighlightedIconButtonContent(
                 }
                 Box(
                     modifier = Modifier.matchParentSize()
-                        .drawWithContent {
-                            if (!isDark && pressProgress < 1f) drawSoftDropHalo(center, this.size.minDimension / 2f, 1f - pressProgress)
-                            drawContent()
-                        }
-                        .then(glassDiscModifier)
-                        .nativeMaterialEdge(
-                            particles = listOf(MetaBallParticle.circle(size / 2, size / 2, size)),
-                            rim = Color.White.copy(alpha = HighlightedIconButtonDefaults.stroke(isDark).edgeAlpha * (1f - pressProgress).coerceIn(0f, 1f)),
-                            edgeStyle = GradientStrokeStyle.EDGE_STYLE_1,
-                            lineWidth = HighlightedIconButtonDefaults.StrokeWidth,
-                            extension = 0.dp,
-                        )
-                        .drawWithContent {
-                            val radius = this.size.minDimension / 2f
-                            val center = this.center
-                            val brighten = HighlightedIconButtonDefaults.PressedFillBrighten * pressProgress
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colorStops = arrayOf(
-                                        0f to lerp(
-                                            HighlightedIconButtonDefaults.fillCenter(isDark),
-                                            Color.White,
-                                            brighten,
-                                        ).copy(alpha = HighlightedIconButtonDefaults.FillAlpha),
-                                        HighlightedIconButtonDefaults.FillEdgeStop to lerp(
-                                            HighlightedIconButtonDefaults.fillEdge(isDark),
-                                            Color.White,
-                                            brighten,
-                                        ).copy(alpha = HighlightedIconButtonDefaults.FillAlpha),
-                                    ),
-                                    center = center,
-                                    radius = radius,
-                                ),
-                                radius = radius,
-                                center = center,
-                            )
-                            drawContent()
-                        }
-                        // TYPE_FRAMEWORK_CIRCLE_1's second half: the fade inward from the rim
-                        // (fadeIn 0.15 light / 0.1 dark, fadeOut 1), over the fill, under the icon.
-                        .materialInnerGlow(
-                            cornerRadius = size / 2,
-                            cornerWeight = MaterialShadowEdgeDefaults.CapsuleCornerWeight,
-                            fade = MaterialStrokeParams.frameworkCircle1(isDark).copy(edgeAlpha = 0f),
-                            shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
+                        .then(
+                            if (blurEnabled) {
+                                Modifier
+                                    .drawWithContent {
+                                        if (!isDark && pressProgress < 1f) drawSoftDropHalo(center, this.size.minDimension / 2f, 1f - pressProgress)
+                                        drawContent()
+                                    }
+                                    .then(glassDiscModifier)
+                                    .nativeMaterialEdge(
+                                        particles = listOf(MetaBallParticle.circle(size / 2, size / 2, size)),
+                                        rim = Color.White.copy(alpha = HighlightedIconButtonDefaults.stroke(isDark).edgeAlpha * (1f - pressProgress).coerceIn(0f, 1f)),
+                                        edgeStyle = GradientStrokeStyle.EDGE_STYLE_1,
+                                        lineWidth = HighlightedIconButtonDefaults.StrokeWidth,
+                                        extension = 0.dp,
+                                    )
+                                    .drawWithContent {
+                                        val radius = this.size.minDimension / 2f
+                                        val center = this.center
+                                        val brighten = HighlightedIconButtonDefaults.PressedFillBrighten * pressProgress
+                                        drawCircle(
+                                            brush = Brush.radialGradient(
+                                                colorStops = arrayOf(
+                                                    0f to lerp(
+                                                        HighlightedIconButtonDefaults.fillCenter(isDark),
+                                                        Color.White,
+                                                        brighten,
+                                                    ).copy(alpha = HighlightedIconButtonDefaults.FillAlpha),
+                                                    HighlightedIconButtonDefaults.FillEdgeStop to lerp(
+                                                        HighlightedIconButtonDefaults.fillEdge(isDark),
+                                                        Color.White,
+                                                        brighten,
+                                                    ).copy(alpha = HighlightedIconButtonDefaults.FillAlpha),
+                                                ),
+                                                center = center,
+                                                radius = radius,
+                                            ),
+                                            radius = radius,
+                                            center = center,
+                                        )
+                                        drawContent()
+                                    }
+                                    // TYPE_FRAMEWORK_CIRCLE_1's second half: the fade inward from the rim
+                                    // (fadeIn 0.15 light / 0.1 dark, fadeOut 1), over the fill, under the icon.
+                                    .materialInnerGlow(
+                                        cornerRadius = size / 2,
+                                        cornerWeight = MaterialShadowEdgeDefaults.CapsuleCornerWeight,
+                                        fade = MaterialStrokeParams.frameworkCircle1(isDark).copy(edgeAlpha = 0f),
+                                        shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
+                                    )
+                            } else {
+                                Modifier.drawWithContent {
+                                    drawCircle(
+                                        color = solidFillColor,
+                                        radius = this.size.minDimension / 2f,
+                                        center = this.center,
+                                    )
+                                    drawContent()
+                                }
+                            },
                         ),
                 )
                 // Keep the icon out of the material RGB effect.
@@ -545,6 +564,9 @@ object HighlightedIconButtonDefaults {
     /** The radial-fill edge colour for [isDark]. */
     fun fillEdge(isDark: Boolean): Color = if (isDark) FillEdgeDark else FillEdgeLight
 
+    internal val SolidFillLight = Color.White
+    internal val SolidFillDark = Color(0xFF1E1E1E)
+
     /**
      * How far the pressed fill is lerped toward white. The measurement records that the fill
      * brightens while pressed but carries no magnitude, so this is a nominal value.
@@ -760,6 +782,11 @@ internal fun ToolbarGlassCapsuleSurface(
         height = particleHeight,
         cornerRadius = particleHeight / 2,
     )
+    val solidFillColor = lerp(
+        if (isDark) HighlightedIconButtonDefaults.SolidFillDark else HighlightedIconButtonDefaults.SolidFillLight,
+        Color.White,
+        HighlightedIconButtonDefaults.PressedFillBrighten * pressProgress,
+    )
 
     Box(
         modifier = modifier
@@ -772,7 +799,7 @@ internal fun ToolbarGlassCapsuleSurface(
                 pressScaleEnabled = false,
                 shape = capsuleShape,
                 lightParams = SpotLightDefaults.capsuleParams1(isDark),
-                lightEnabled = true,
+                lightEnabled = blurEnabled,
                 extraTransform = {
                     scaleX += scale - 1f
                     scaleY += scale - 1f
@@ -781,7 +808,7 @@ internal fun ToolbarGlassCapsuleSurface(
             .then(clickableModifier),
         contentAlignment = Alignment.Center,
     ) {
-        if (isDark && measuredSize.width > 0 && measuredSize.height > 0) {
+        if (blurEnabled && isDark && measuredSize.width > 0 && measuredSize.height > 0) {
             MaterialCausticShadow(
                 particles = listOf(
                     CausticShadowParticle(
@@ -798,47 +825,59 @@ internal fun ToolbarGlassCapsuleSurface(
         Box(
             modifier = Modifier
                 .matchParentSize()
-                .drawWithContent {
-                    if (!isDark && pressProgress < 1f) {
-                        drawSoftCapsuleDropHalo(capsuleShape, 1f - pressProgress)
-                    }
-                    drawContent()
-                }
-                .then(glassCapsuleModifier)
-                .nativeMaterialEdge(
-                    particles = listOf(capsuleParticle),
-                    rim = Color.White.copy(
-                        alpha = HighlightedIconButtonDefaults.stroke(isDark).edgeAlpha * (1f - pressProgress).coerceIn(0f, 1f),
-                    ),
-                    edgeStyle = GradientStrokeStyle.EDGE_STYLE_1,
-                    lineWidth = 2.2.dp,
-                    extension = 0.dp,
-                    continuousCurve = squircleEnabled,
-                )
-                .clip(capsuleShape)
-                .drawWithContent {
-                    val brighten = HighlightedIconButtonDefaults.PressedFillBrighten * pressProgress
-                    val radius = size.maxDimension / 2f
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colorStops = arrayOf(
-                                0f to lerp(
-                                    HighlightedIconButtonDefaults.fillCenter(isDark),
-                                    Color.White,
-                                    brighten,
-                                ).copy(alpha = HighlightedIconButtonDefaults.FillAlpha),
-                                HighlightedIconButtonDefaults.FillEdgeStop to lerp(
-                                    HighlightedIconButtonDefaults.fillEdge(isDark),
-                                    Color.White,
-                                    brighten,
-                                ).copy(alpha = HighlightedIconButtonDefaults.FillAlpha),
-                            ),
-                            center = center,
-                            radius = radius.coerceAtLeast(1f),
-                        ),
-                    )
-                    drawContent()
-                },
+                .then(
+                    if (blurEnabled) {
+                        Modifier
+                            .drawWithContent {
+                                if (!isDark && pressProgress < 1f) {
+                                    drawSoftCapsuleDropHalo(capsuleShape, 1f - pressProgress)
+                                }
+                                drawContent()
+                            }
+                            .then(glassCapsuleModifier)
+                            .nativeMaterialEdge(
+                                particles = listOf(capsuleParticle),
+                                rim = Color.White.copy(
+                                    alpha = HighlightedIconButtonDefaults.stroke(isDark).edgeAlpha * (1f - pressProgress).coerceIn(0f, 1f),
+                                ),
+                                edgeStyle = GradientStrokeStyle.EDGE_STYLE_1,
+                                lineWidth = 2.2.dp,
+                                extension = 0.dp,
+                                continuousCurve = squircleEnabled,
+                            )
+                            .clip(capsuleShape)
+                            .drawWithContent {
+                                val brighten = HighlightedIconButtonDefaults.PressedFillBrighten * pressProgress
+                                val radius = size.maxDimension / 2f
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colorStops = arrayOf(
+                                            0f to lerp(
+                                                HighlightedIconButtonDefaults.fillCenter(isDark),
+                                                Color.White,
+                                                brighten,
+                                            ).copy(alpha = HighlightedIconButtonDefaults.FillAlpha),
+                                            HighlightedIconButtonDefaults.FillEdgeStop to lerp(
+                                                HighlightedIconButtonDefaults.fillEdge(isDark),
+                                                Color.White,
+                                                brighten,
+                                            ).copy(alpha = HighlightedIconButtonDefaults.FillAlpha),
+                                        ),
+                                        center = center,
+                                        radius = radius.coerceAtLeast(1f),
+                                    ),
+                                )
+                                drawContent()
+                            }
+                    } else {
+                        Modifier
+                            .clip(capsuleShape)
+                            .drawWithContent {
+                                drawRect(color = solidFillColor)
+                                drawContent()
+                            }
+                    },
+                ),
         )
         Row(
             modifier = Modifier.padding(contentPadding),

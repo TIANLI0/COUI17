@@ -30,7 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -92,7 +92,6 @@ import io.github.suqi8.coui.kmp.kit.theme.LocalCouiTextStyle
 import io.github.suqi8.coui.kmp.kit.theme.ProvideCouiContent
 import io.github.suqi8.coui.kmp.theme.LocalPlatformFontWeightAdjustment
 import io.github.suqi8.coui.kmp.theme.adjustPlatformFontWeight
-import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -405,7 +404,12 @@ private fun SearchInput(
     LaunchedEffect(focusPending, enabled, active) {
         if (focusPending && enabled && active) {
             if (preferFastAnimatingFloatingSurfaces) {
-                snapshotFlow { !motionRunningProvider() || progressProvider() >= 0.985f }.first { it }
+                var waitedFrames = 0
+                while (motionRunningProvider() && waitedFrames < 96) {
+                    withFrameNanos { }
+                    waitedFrames++
+                }
+                repeat(2) { withFrameNanos { } }
             }
             if (requester.requestFocus()) keyboard?.show()
             onFocused()

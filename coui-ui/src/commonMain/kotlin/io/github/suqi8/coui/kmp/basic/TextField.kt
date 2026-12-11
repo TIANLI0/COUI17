@@ -17,12 +17,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -187,6 +190,8 @@ fun TextField(
     cursorBrush: Brush = SolidColor(colors.borderColor),
     outputTransformation: OutputTransformation? = null,
     scrollState: ScrollState = rememberScrollState(),
+    title: String = "",
+    prefix: (@Composable () -> Unit)? = null,
 ) {
     @Suppress("NAME_SHADOWING")
     val interactionSource = interactionSource ?: remember { MutableInteractionSource() }
@@ -242,6 +247,7 @@ fun TextField(
         decorator = TextFieldDecorator { innerTextField ->
             val textLength = state.text.length
             TextFieldChrome(
+                title = title,
                 label = label,
                 labelState = labelState,
                 labelNormalFontSize = resolvedTextStyle.fontSize.takeIf { it.isSp }?.value ?: DefaultLabelFontSize,
@@ -259,6 +265,7 @@ fun TextField(
                 passwordVisible = if (showPasswordToggle) passwordVisible else null,
                 onPasswordToggle = { passwordVisible = !passwordVisible },
                 leadingIcon = leadingIcon,
+                prefix = prefix,
                 trailingIcon = trailingIcon,
                 isFocused = isFocused,
                 innerTextField = innerTextField,
@@ -266,6 +273,72 @@ fun TextField(
         },
     )
 }
+
+@Suppress("DEPRECATION")
+@Deprecated(
+    message = "Migrated to the overload that adds title and prefix.",
+    level = DeprecationLevel.HIDDEN,
+)
+@Composable
+fun TextField(
+    state: TextFieldState,
+    modifier: Modifier = Modifier,
+    backgroundMode: TextFieldMode = TextFieldMode.Line,
+    insideMargin: DpSize = COUITheme.dimens.textField.insideMargin(backgroundMode),
+    colors: TextFieldColors = TextFieldDefaults.textFieldColors(),
+    cornerRadius: Dp = COUITheme.dimens.textField.cornerRadius,
+    label: String = "",
+    useLabelAsPlaceholder: Boolean = true,
+    justShowFocusLine: Boolean = false,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    isError: Boolean = false,
+    maxCount: Int? = null,
+    showClearButton: Boolean = false,
+    showPasswordToggle: Boolean = false,
+    inputTransformation: InputTransformation? = null,
+    textStyle: TextStyle = TextFieldDefaults.textStyle(backgroundMode),
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    onKeyboardAction: KeyboardActionHandler? = null,
+    lineLimits: TextFieldLineLimits = TextFieldLineLimits.Default,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    onTextLayout: (Density.(getResult: () -> TextLayoutResult?) -> Unit)? = null,
+    interactionSource: MutableInteractionSource? = null,
+    cursorBrush: Brush = SolidColor(colors.borderColor),
+    outputTransformation: OutputTransformation? = null,
+    scrollState: ScrollState = rememberScrollState(),
+) = TextField(
+    state = state,
+    modifier = modifier,
+    backgroundMode = backgroundMode,
+    insideMargin = insideMargin,
+    colors = colors,
+    cornerRadius = cornerRadius,
+    label = label,
+    useLabelAsPlaceholder = useLabelAsPlaceholder,
+    justShowFocusLine = justShowFocusLine,
+    enabled = enabled,
+    readOnly = readOnly,
+    isError = isError,
+    maxCount = maxCount,
+    showClearButton = showClearButton,
+    showPasswordToggle = showPasswordToggle,
+    inputTransformation = inputTransformation,
+    textStyle = textStyle,
+    keyboardOptions = keyboardOptions,
+    onKeyboardAction = onKeyboardAction,
+    lineLimits = lineLimits,
+    leadingIcon = leadingIcon,
+    trailingIcon = trailingIcon,
+    onTextLayout = onTextLayout,
+    interactionSource = interactionSource,
+    cursorBrush = cursorBrush,
+    outputTransformation = outputTransformation,
+    scrollState = scrollState,
+    title = "",
+    prefix = null,
+)
 
 /**
  * A [TextField] component with COUI style.
@@ -347,6 +420,8 @@ fun TextField(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     interactionSource: MutableInteractionSource? = null,
     cursorBrush: Brush = SolidColor(colors.borderColor),
+    title: String = "",
+    prefix: (@Composable () -> Unit)? = null,
 ) {
     @Suppress("NAME_SHADOWING")
     val interactionSource = interactionSource ?: remember { MutableInteractionSource() }
@@ -413,6 +488,7 @@ fun TextField(
         cursorBrush = cursorBrush,
         decorationBox = @Composable { innerTextField ->
             TextFieldChrome(
+                title = title,
                 label = label,
                 labelState = labelState,
                 labelNormalFontSize = resolvedTextStyle.fontSize.takeIf { it.isSp }?.value ?: DefaultLabelFontSize,
@@ -430,6 +506,7 @@ fun TextField(
                 passwordVisible = if (showPasswordToggle) passwordVisible else null,
                 onPasswordToggle = { passwordVisible = !passwordVisible },
                 leadingIcon = leadingIcon,
+                prefix = prefix,
                 trailingIcon = trailingIcon,
                 isFocused = isFocused,
                 innerTextField = innerTextField,
@@ -437,6 +514,74 @@ fun TextField(
         },
     )
 }
+
+@Suppress("DEPRECATION")
+@Deprecated(
+    message = "Migrated to the overload that adds title and prefix.",
+    level = DeprecationLevel.HIDDEN,
+)
+@Composable
+fun TextField(
+    value: TextFieldValue,
+    onValueChange: (TextFieldValue) -> Unit,
+    modifier: Modifier = Modifier,
+    backgroundMode: TextFieldMode = TextFieldMode.Line,
+    insideMargin: DpSize = COUITheme.dimens.textField.insideMargin(backgroundMode),
+    colors: TextFieldColors = TextFieldDefaults.textFieldColors(),
+    cornerRadius: Dp = COUITheme.dimens.textField.cornerRadius,
+    label: String = "",
+    useLabelAsPlaceholder: Boolean = true,
+    justShowFocusLine: Boolean = false,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    isError: Boolean = false,
+    maxCount: Int? = null,
+    showClearButton: Boolean = false,
+    showPasswordToggle: Boolean = false,
+    textStyle: TextStyle = TextFieldDefaults.textStyle(backgroundMode),
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    singleLine: Boolean = false,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    minLines: Int = 1,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+    interactionSource: MutableInteractionSource? = null,
+    cursorBrush: Brush = SolidColor(colors.borderColor),
+) = TextField(
+    value = value,
+    onValueChange = onValueChange,
+    modifier = modifier,
+    backgroundMode = backgroundMode,
+    insideMargin = insideMargin,
+    colors = colors,
+    cornerRadius = cornerRadius,
+    label = label,
+    useLabelAsPlaceholder = useLabelAsPlaceholder,
+    justShowFocusLine = justShowFocusLine,
+    enabled = enabled,
+    readOnly = readOnly,
+    isError = isError,
+    maxCount = maxCount,
+    showClearButton = showClearButton,
+    showPasswordToggle = showPasswordToggle,
+    textStyle = textStyle,
+    keyboardOptions = keyboardOptions,
+    keyboardActions = keyboardActions,
+    leadingIcon = leadingIcon,
+    trailingIcon = trailingIcon,
+    singleLine = singleLine,
+    maxLines = maxLines,
+    minLines = minLines,
+    visualTransformation = visualTransformation,
+    onTextLayout = onTextLayout,
+    interactionSource = interactionSource,
+    cursorBrush = cursorBrush,
+    title = "",
+    prefix = null,
+)
 
 /**
  * A text field component with COUI style.
@@ -517,6 +662,8 @@ fun TextField(
     onTextLayout: (TextLayoutResult) -> Unit = {},
     interactionSource: MutableInteractionSource? = null,
     cursorBrush: Brush = SolidColor(colors.borderColor),
+    title: String = "",
+    prefix: (@Composable () -> Unit)? = null,
 ) {
     @Suppress("NAME_SHADOWING")
     val interactionSource = interactionSource ?: remember { MutableInteractionSource() }
@@ -571,6 +718,7 @@ fun TextField(
         cursorBrush = cursorBrush,
         decorationBox = @Composable { innerTextField ->
             TextFieldChrome(
+                title = title,
                 label = label,
                 labelState = labelState,
                 labelNormalFontSize = resolvedTextStyle.fontSize.takeIf { it.isSp }?.value ?: DefaultLabelFontSize,
@@ -588,6 +736,7 @@ fun TextField(
                 passwordVisible = if (showPasswordToggle) passwordVisible else null,
                 onPasswordToggle = { passwordVisible = !passwordVisible },
                 leadingIcon = leadingIcon,
+                prefix = prefix,
                 trailingIcon = trailingIcon,
                 isFocused = isFocused,
                 innerTextField = innerTextField,
@@ -595,6 +744,74 @@ fun TextField(
         },
     )
 }
+
+@Suppress("DEPRECATION")
+@Deprecated(
+    message = "Migrated to the overload that adds title and prefix.",
+    level = DeprecationLevel.HIDDEN,
+)
+@Composable
+fun TextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    backgroundMode: TextFieldMode = TextFieldMode.Line,
+    insideMargin: DpSize = COUITheme.dimens.textField.insideMargin(backgroundMode),
+    colors: TextFieldColors = TextFieldDefaults.textFieldColors(),
+    cornerRadius: Dp = COUITheme.dimens.textField.cornerRadius,
+    label: String = "",
+    useLabelAsPlaceholder: Boolean = true,
+    justShowFocusLine: Boolean = false,
+    enabled: Boolean = true,
+    readOnly: Boolean = false,
+    isError: Boolean = false,
+    maxCount: Int? = null,
+    showClearButton: Boolean = false,
+    showPasswordToggle: Boolean = false,
+    textStyle: TextStyle = TextFieldDefaults.textStyle(backgroundMode),
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    leadingIcon: @Composable (() -> Unit)? = null,
+    trailingIcon: @Composable (() -> Unit)? = null,
+    singleLine: Boolean = false,
+    maxLines: Int = if (singleLine) 1 else Int.MAX_VALUE,
+    minLines: Int = 1,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+    interactionSource: MutableInteractionSource? = null,
+    cursorBrush: Brush = SolidColor(colors.borderColor),
+) = TextField(
+    value = value,
+    onValueChange = onValueChange,
+    modifier = modifier,
+    backgroundMode = backgroundMode,
+    insideMargin = insideMargin,
+    colors = colors,
+    cornerRadius = cornerRadius,
+    label = label,
+    useLabelAsPlaceholder = useLabelAsPlaceholder,
+    justShowFocusLine = justShowFocusLine,
+    enabled = enabled,
+    readOnly = readOnly,
+    isError = isError,
+    maxCount = maxCount,
+    showClearButton = showClearButton,
+    showPasswordToggle = showPasswordToggle,
+    textStyle = textStyle,
+    keyboardOptions = keyboardOptions,
+    keyboardActions = keyboardActions,
+    leadingIcon = leadingIcon,
+    trailingIcon = trailingIcon,
+    singleLine = singleLine,
+    maxLines = maxLines,
+    minLines = minLines,
+    visualTransformation = visualTransformation,
+    onTextLayout = onTextLayout,
+    interactionSource = interactionSource,
+    cursorBrush = cursorBrush,
+    title = "",
+    prefix = null,
+)
 
 private enum class LabelAnimState { Hidden, Placeholder, Normal, Floating }
 
@@ -953,6 +1170,7 @@ private object PasswordMaskOutputTransformation : OutputTransformation {
  */
 @Composable
 private fun TextFieldChrome(
+    title: String,
     label: String,
     labelState: LabelAnimState,
     labelNormalFontSize: Float,
@@ -970,6 +1188,7 @@ private fun TextFieldChrome(
     passwordVisible: Boolean?,
     onPasswordToggle: () -> Unit,
     leadingIcon: @Composable (() -> Unit)?,
+    prefix: (@Composable () -> Unit)?,
     trailingIcon: @Composable (() -> Unit)?,
     isFocused: Boolean,
     innerTextField: @Composable () -> Unit,
@@ -1178,14 +1397,14 @@ private fun TextFieldChrome(
         }
     }
 
-    val hasLeadingIcon = leadingIcon != null
+    val hasLeadingSlot = leadingIcon != null || prefix != null
     val hasTrailingContent = trailingIcon != null || hasBuiltinTrailing
     // Widget.COUI.EditText.HintAnim.Rectangle pads 16dp on the left but only 10dp on the right,
     // leaving room for the trailing delete icon. DpSize cannot express the asymmetry, so the
     // default margin is split here; an explicitly passed margin still applies to both sides.
     val defaultMargin = COUITheme.dimens.textField.insideMargin(backgroundMode)
     val usesDefaultMargin = insideMargin == defaultMargin
-    val paddingModifier = remember(hasLeadingIcon, hasTrailingContent, insideMargin, backgroundMode, usesDefaultMargin) {
+    val paddingModifier = remember(hasLeadingSlot, hasTrailingContent, insideMargin, backgroundMode, usesDefaultMargin) {
         val startPadding = insideMargin.width
         val endPadding = if (backgroundMode == TextFieldMode.Rectangle && usesDefaultMargin) {
             TextFieldDefaults.RectangleEndInsideMargin
@@ -1193,10 +1412,10 @@ private fun TextFieldChrome(
             insideMargin.width
         }
         when {
-            !hasLeadingIcon && !hasTrailingContent ->
+            !hasLeadingSlot && !hasTrailingContent ->
                 Modifier.padding(start = startPadding, end = endPadding, top = insideMargin.height, bottom = insideMargin.height)
 
-            !hasLeadingIcon -> Modifier.padding(start = startPadding).padding(vertical = insideMargin.height)
+            !hasLeadingSlot -> Modifier.padding(start = startPadding).padding(vertical = insideMargin.height)
 
             !hasTrailingContent -> Modifier.padding(end = endPadding).padding(vertical = insideMargin.height)
 
@@ -1205,6 +1424,8 @@ private fun TextFieldChrome(
     }
 
     TextFieldDecorationBox(
+        title = title,
+        titleColor = if (enabled) COUITheme.colorScheme.onSurface else colors.disabledTextColor,
         label = label,
         labelFontSize = labelFontSize,
         labelFontWeight = labelFontWeight,
@@ -1216,6 +1437,7 @@ private fun TextFieldChrome(
         shakeOffset = { shakeOffset.value },
         insideMargin = insideMargin,
         leadingIcon = leadingIcon,
+        prefix = prefix,
         builtinTrailing = builtinTrailing,
         trailingIcon = trailingIcon,
         errorMaskAlpha = { errorMaskAlpha.value },
@@ -1227,6 +1449,8 @@ private fun TextFieldChrome(
 
 @Composable
 private fun TextFieldDecorationBox(
+    title: String,
+    titleColor: Color,
     label: String,
     labelFontSize: Dp,
     labelFontWeight: FontWeight,
@@ -1236,6 +1460,7 @@ private fun TextFieldDecorationBox(
     shakeOffset: () -> Float,
     insideMargin: DpSize,
     leadingIcon: @Composable (() -> Unit)?,
+    prefix: (@Composable () -> Unit)?,
     builtinTrailing: (@Composable () -> Unit)?,
     trailingIcon: @Composable (() -> Unit)?,
     backgroundModifier: Modifier = Modifier,
@@ -1249,62 +1474,105 @@ private fun TextFieldDecorationBox(
         modifier = backgroundModifier.defaultMinSize(minHeight = TextFieldDefaults.MinHeight),
         contentAlignment = Alignment.CenterStart,
     ) {
+        val hasTrailing = trailingIcon != null || builtinTrailing != null
+        val fieldBoxModifier = if (title.isNotEmpty()) {
+            Modifier.padding(
+                start = if (leadingIcon == null && prefix == null) insideMargin.width else 0.dp,
+                end = if (!hasTrailing) insideMargin.width else 0.dp,
+                bottom = if (insideMargin.height > 0.dp) insideMargin.height else 11.dp,
+            )
+        } else {
+            paddingModifier
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             leadingIcon?.invoke()
-            Box(
-                modifier = Modifier.weight(1f).then(paddingModifier),
-                contentAlignment = Alignment.TopStart,
-            ) {
-                if (labelState != LabelAnimState.Hidden && labelState != LabelAnimState.Placeholder) {
-                    // COUICutoutDrawable: the floating label is painted on a labelCutoutColor patch
-                    // grown by coui_textinput_label_cutout_padding, which breaks the outline.
-                    val cutoutModifier = if (labelState == LabelAnimState.Floating && labelCutoutColor != Color.Unspecified) {
-                        Modifier.drawBehind {
-                            val pad = TextFieldDefaults.LabelCutoutPadding.toPx()
-                            drawRect(
-                                color = labelCutoutColor,
-                                topLeft = Offset(-pad, -pad),
-                                size = Size(size.width + pad * 2, size.height + pad * 2),
-                            )
-                        }
-                    } else {
-                        Modifier
-                    }
+            Column(modifier = Modifier.weight(1f)) {
+                if (title.isNotEmpty()) {
                     Text(
-                        text = label,
-                        fontSize = labelFontSize.value.sp,
-                        color = labelColor,
-                        fontWeight = labelFontWeight,
-                        modifier = cutoutModifier
-                            .offset { IntOffset(0, labelAnim().roundToPx()) },
-                        textAlign = TextAlign.Start,
+                        text = title,
+                        style = COUITheme.textStyles.body1.copy(fontWeight = FontWeight.Medium),
+                        color = titleColor,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                start = if (leadingIcon == null) insideMargin.width else 0.dp,
+                                top = if (insideMargin.height > 0.dp) insideMargin.height else 10.dp,
+                                end = if (!hasTrailing) insideMargin.width else 0.dp,
+                                bottom = 4.dp,
+                            ),
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .offset(y = if (labelState == LabelAnimState.Floating) insideMargin.height / 2 else 0.dp)
-                        .offset {
-                            // COUIErrorEditTextHelper only shakes the text canvas, not the box.
-                            IntOffset((shakeOffset() * TextFieldDefaults.ShakeAmplitude.toPx()).roundToInt(), 0)
-                        }
-                        .drawBehind {
-                            // COUIErrorEditTextHelper.drawSelectionMask: a rect over the text line
-                            // filled with the error colour at the animated alpha.
-                            val alpha = errorMaskAlpha()
-                            if (alpha > 0f && errorMaskColor != Color.Unspecified) {
-                                drawRect(color = errorMaskColor.copy(alpha = alpha), size = size)
-                            }
-                        },
-                    contentAlignment = Alignment.CenterStart,
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    innerTextField()
+                    if (prefix != null) {
+                        if (title.isEmpty() && leadingIcon != null) {
+                            Spacer(Modifier.width(12.dp))
+                        } else if (leadingIcon == null && insideMargin.width > 0.dp) {
+                            Spacer(Modifier.width(insideMargin.width))
+                        }
+                        prefix()
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Box(
+                        modifier = Modifier.weight(1f).then(fieldBoxModifier),
+                        contentAlignment = Alignment.TopStart,
+                    ) {
+                        if (labelState != LabelAnimState.Hidden && labelState != LabelAnimState.Placeholder) {
+                            // COUICutoutDrawable: the floating label is painted on a labelCutoutColor patch
+                            // grown by coui_textinput_label_cutout_padding, which breaks the outline.
+                            val cutoutModifier =
+                                if (labelState == LabelAnimState.Floating && labelCutoutColor != Color.Unspecified) {
+                                    Modifier.drawBehind {
+                                        val pad = TextFieldDefaults.LabelCutoutPadding.toPx()
+                                        drawRect(
+                                            color = labelCutoutColor,
+                                            topLeft = Offset(-pad, -pad),
+                                            size = Size(size.width + pad * 2, size.height + pad * 2),
+                                        )
+                                    }
+                                } else {
+                                    Modifier
+                                }
+                            Text(
+                                text = label,
+                                fontSize = labelFontSize.value.sp,
+                                color = labelColor,
+                                fontWeight = labelFontWeight,
+                                modifier = cutoutModifier
+                                    .offset { IntOffset(0, labelAnim().roundToPx()) },
+                                textAlign = TextAlign.Start,
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .offset(y = if (labelState == LabelAnimState.Floating) insideMargin.height / 2 else 0.dp)
+                                .offset {
+                                    // COUIErrorEditTextHelper only shakes the text canvas, not the box.
+                                    IntOffset((shakeOffset() * TextFieldDefaults.ShakeAmplitude.toPx()).roundToInt(), 0)
+                                }
+                                .drawBehind {
+                                    // COUIErrorEditTextHelper.drawSelectionMask: a rect over the text line
+                                    // filled with the error colour at the animated alpha.
+                                    val alpha = errorMaskAlpha()
+                                    if (alpha > 0f && errorMaskColor != Color.Unspecified) {
+                                        drawRect(color = errorMaskColor.copy(alpha = alpha), size = size)
+                                    }
+                                },
+                            contentAlignment = Alignment.CenterStart,
+                        ) {
+                            innerTextField()
+                        }
+                    }
+                    builtinTrailing?.invoke()
+                    trailingIcon?.invoke()
                 }
             }
-            builtinTrailing?.invoke()
-            trailingIcon?.invoke()
         }
     }
 }

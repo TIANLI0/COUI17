@@ -33,6 +33,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -51,8 +52,11 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
@@ -70,12 +74,13 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.suqi8.coui.kmp.anim.folmeSpring
 import io.github.suqi8.coui.kmp.blur.BlendColorEntry
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.isBlurEnabled
@@ -137,6 +142,9 @@ class SwipeRevealState(initiallyRevealed: Boolean = false) {
     /** Active settle spring published by the hosting [SwipeRevealBox]. */
     internal var settleSpec: SpringSpec<Float> = SwipeRevealDefaults.SettleSpring
 
+    /** Whether dragging past [revealPx] enters full-swipe dismissal instead of rubber-band damping. */
+    internal var allowFullSwipe by mutableStateOf(false)
+
     /** Whether a released full swipe is carrying the row away. */
     internal var dismissing by mutableStateOf(false)
 
@@ -148,7 +156,22 @@ class SwipeRevealState(initiallyRevealed: Boolean = false) {
 
     internal val draggable = DraggableState { delta ->
         val boundPx = if (dismissing) maxOf(maxPx, sweepMaxPx) else maxPx
-        offsetPx = (offsetPx + delta).coerceIn(-boundPx, 0f)
+        val effectiveDelta = if (dragging && !allowFullSwipe && delta < 0f && revealPx > 0f) {
+            val next = offsetPx + delta
+            if (next < -revealPx) {
+                val undamped = (-revealPx - offsetPx).coerceAtMost(0f)
+                val overDelta = delta - undamped
+                val over = (-offsetPx - revealPx).coerceAtLeast(0f)
+                val range = (boundPx - revealPx).coerceAtLeast(1f)
+                val damping = (1f - (over / range).coerceIn(0f, 1f)) * 0.45f
+                undamped + overDelta * damping
+            } else {
+                delta
+            }
+        } else {
+            delta
+        }
+        offsetPx = (offsetPx + effectiveDelta).coerceIn(-boundPx, 0f)
     }
 
     /** Current visual reveal fraction; it remains in 0..1 even during spring overshoot. */
@@ -220,7 +243,7 @@ fun rememberSwipeRevealState(initiallyRevealed: Boolean = false): SwipeRevealSta
  *
  * Presets in [SwipeRevealDefaults]:
  * - [SwipeRevealDefaults.cardStyle]: standard COUI `Card` (`17.dp` Lp `3.0`) with compact `48.dp`
- *   floating squircle action buttons and critically damped settle physics.
+ *   floating squircle action buttons and underdamped settle physics.
  * - [SwipeRevealDefaults.circleActionStyle]: COUI-Kit droplet style with compact `44.dp` circular
  *   action buttons (`22.dp` radius) centered vertically.
  * - [SwipeRevealDefaults.largeActionStyle]: tall and wide `60.dp × 68.dp` centered squircle action
@@ -307,21 +330,28 @@ object SwipeRevealDefaults {
     /** Default extra swipe distance past the revealed menu before a full swipe arms deletion. */
     val MergeDistance = NotificationSwipeDefaults.MergeDistance
 
-    /** Restrained metaball follow distance in [cardStyle] so slow drags detach smoothly. */
-    val FollowDistance = 6.dp
+    /** Metaball follow distance matching SystemUI Stage1 & COUI-Kit (`8.dp`). */
+    val FollowDistance = NotificationSwipeDefaults.FollowDistance
+
+    /** Maximum rubber-band over-drag distance past the revealed menu when full-swipe delete is off. */
+    internal val OverDragDistance = 36.dp
 
     /**
-     * Critically damped card settle spring (`dampingRatio = 1f, stiffness = 320f`), mirroring
-     * ColorOS `COUISlideView` (`SwipeActionItem`) so slow drags and flicks settle cleanly without
-     * rubber-band overshoot.
+     * Underdamped card settle spring (`dampingRatio = 0.75f, stiffness = 200f`), matching
+     * ColorOS 17 SystemUI (`NotificationSwipeHelper`) and COUI-Kit (`itemSettleSpec`) so drags and
+     * flicks carry natural momentum and settle with a subtle bounce.
      */
-    val SettleSpring: SpringSpec<Float> = SpringSpec(dampingRatio = 1f, stiffness = 320f)
+    val SettleSpring: SpringSpec<Float> = NotificationSwipeDefaults.SettleSpring
 
     /**
-     * Restrained action detachment spring (`damping = 0.88f, response = 0.32f`): preserves the
-     * tactile metaball release without exaggerated bouncing during slow drags.
+     * Lively metaball droplet detachment spring (`dampingRatio = 0.45f, stiffness = 246.74011f`),
+     * matching COUI-Kit (`menuReboundSpec`) for tactile elastic release when actions separate.
      */
-    val RecoilSpring: SpringSpec<Float> = folmeSpring(damping = 0.88f, response = 0.32f)
+    val RecoilSpring: SpringSpec<Float> = SpringSpec(
+        dampingRatio = 0.45f,
+        stiffness = 246.74011f,
+        visibilityThreshold = 0.00075f,
+    )
 
     /** Total revealed menu strip width for [actionCount] cells using the given geometry. */
     fun revealWidth(
@@ -348,8 +378,8 @@ object SwipeRevealDefaults {
     /**
      * Standard COUI standalone card preset: matches [Card] corner geometry (`17.dp`, Lp `3.0`
      * squircle), opaque `surfaceContainer` fill, no glass blur, no notification rim highlight,
-     * compact `48.dp × 48.dp` centered floating action buttons, and critically damped settle
-     * physics so slow drags never over-bounce.
+     * compact `48.dp × 48.dp` centered floating action buttons, and underdamped ColorOS 17 settle
+     * physics with elastic droplet recoil.
      */
     @Composable
     fun cardStyle(
@@ -462,7 +492,7 @@ object SwipeRevealDefaults {
     /**
      * Tall, wide, vertically centered action preset: matches [Card] corners (`17.dp`, Lp `3.0`)
      * with `60.dp × 68.dp` action buttons (matching [notificationStyle] proportions) centered
-     * vertically on cards of any height and critically damped settle physics.
+     * vertically on cards of any height and underdamped ColorOS 17 settle physics.
      */
     @Composable
     fun largeActionStyle(
@@ -697,8 +727,8 @@ object SwipeRevealDefaults {
  *
  * Unlike [NotificationSwipeBox], [SwipeRevealBox] defaults to [SwipeRevealDefaults.cardStyle]:
  * standard COUI [Card] corners (`17.dp` Lp `3.0` squircle), opaque `surfaceContainer` fill, no
- * backdrop blur or rim highlight, compact `48.dp` centered floating action buttons, and critically
- * damped settle physics so slow drags settle smoothly without exaggerated bounce.
+ * backdrop blur or rim highlight, compact `48.dp` centered floating action buttons, and
+ * underdamped ColorOS 17 settle physics with elastic droplet recoil.
  *
  * Supply actions in visual left-to-right order: the last action sits at the trailing edge and is
  * revealed first. Actions can display an icon, a text label, both, the built-in animated trash
@@ -762,20 +792,32 @@ internal fun SwipeRevealBoxImpl(
     val width = with(density) { measuredSize.width.toDp() }
     val height = with(density) { measuredSize.height.toDp() }
     val sweepMaxPx = maxOf(widthPx, revealWidthPx)
-    val maxPx = if (dismissOnFullSwipe) sweepMaxPx else revealWidthPx
+    val overDragPx = with(density) { SwipeRevealDefaults.OverDragDistance.toPx() }
+    val maxPx = if (dismissOnFullSwipe) sweepMaxPx else minOf(sweepMaxPx, revealWidthPx + overDragPx)
     val dismissThresholdPx = with(density) { SwipeRevealDefaults.dismissThreshold(revealWidth).toPx() }
     val flingVelocityPx = with(density) { NotificationSwipeDefaults.FlingVelocity.toPx() }
     val maxVelocityPx = with(density) { 4000.dp.toPx() }
 
-    LaunchedEffect(state, revealWidthPx, maxPx, sweepMaxPx, style.settleSpring) {
+    LaunchedEffect(state, revealWidthPx, maxPx, sweepMaxPx, style.settleSpring, dismissOnFullSwipe) {
         state.revealPx = revealWidthPx
         state.maxPx = maxPx
         state.sweepMaxPx = sweepMaxPx
         state.settleSpec = style.settleSpring
+        state.allowFullSwipe = dismissOnFullSwipe
         if (!state.dragging && !state.dismissing) state.snapTo(if (state.revealedTarget) -revealWidthPx else 0f)
     }
 
     val primaryAction = actions.lastOrNull()
+    val needsRestingMetaball = style.enableBlur || (style.enableRim && isBlurEnabled())
+    val menuActive by remember(state, needsRestingMetaball) {
+        derivedStateOf {
+            needsRestingMetaball ||
+                state.dragging ||
+                state.dismissing ||
+                state.revealedTarget ||
+                kotlin.math.abs(state.offsetPx) > 0.5f
+        }
+    }
 
     Box(
         modifier = modifier
@@ -823,7 +865,7 @@ internal fun SwipeRevealBoxImpl(
                 }
             },
     ) {
-        if (measuredSize != IntSize.Zero) {
+        if (menuActive && measuredSize != IntSize.Zero) {
             SwipeRevealMenu(
                 state = state,
                 width = width,
@@ -831,11 +873,12 @@ internal fun SwipeRevealBoxImpl(
                 actions = actions,
                 style = style,
                 enabled = enabled,
+                dismissOnFullSwipe = dismissOnFullSwipe,
                 dismissPrimaryOnClick = dismissPrimaryOnClick,
                 flingVelocityPx = flingVelocityPx,
             )
         }
-        SwipeRevealCard(state = state, style = style, content = content)
+        SwipeRevealCard(state = state, style = style, restingOpaque = !menuActive, content = content)
     }
 }
 
@@ -904,8 +947,10 @@ private fun rememberSwipeActionFollowDp(
                 if (follow.value != 0f) follow.snapTo(0f)
             } else if (!hasDetached) {
                 if (delta > 0f && rebound?.isActive != true) {
-                    if (exposure <= followEnd) {
-                        val next = (follow.value + delta * followRatio).coerceIn(0f, followDistanceDp)
+                    val clampedExposure = minOf(exposure, followEnd)
+                    val effectiveDelta = (clampedExposure - previousExposure).coerceAtLeast(0f)
+                    if (effectiveDelta > 0f) {
+                        val next = (follow.value + effectiveDelta * followRatio).coerceIn(0f, followDistanceDp)
                         follow.snapTo(next)
                     }
                     if ((previousExposure < followEnd && exposure >= followEnd) ||
@@ -940,6 +985,7 @@ private fun BoxScope.SwipeRevealMenu(
     actions: List<SwipeRevealAction>,
     style: SwipeRevealStyle,
     enabled: Boolean,
+    dismissOnFullSwipe: Boolean,
     dismissPrimaryOnClick: Boolean,
     flingVelocityPx: Float,
 ) {
@@ -951,15 +997,15 @@ private fun BoxScope.SwipeRevealMenu(
     val overshoot = with(density) { state.overshootPx.toDp() }
     val dismissing = state.dismissing
     val merge by animateFloatAsState(
-        targetValue = if (actionCount > 1 && (dismissing || overshoot >= NotificationSwipeDefaults.MergeDistance)) 1f else 0f,
+        targetValue = if (dismissOnFullSwipe && actionCount > 1 && (dismissing || overshoot >= NotificationSwipeDefaults.MergeDistance)) 1f else 0f,
         animationSpec = NotificationSwipeDefaults.MergeSpring,
     )
-    val armed = state.dragging && overshoot >= NotificationSwipeDefaults.MergeDistance
+    val armed = dismissOnFullSwipe && state.dragging && overshoot >= NotificationSwipeDefaults.MergeDistance
     val haptic = LocalHapticFeedback.current
     LaunchedEffect(armed) {
         if (armed) {
             haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-        } else if (state.dragging) {
+        } else if (dismissOnFullSwipe && state.dragging) {
             haptic.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
         }
     }
@@ -977,6 +1023,8 @@ private fun BoxScope.SwipeRevealMenu(
     )
     val lidProgress = if (dismissing) {
         0.5f + 0.5f * lidClose
+    } else if (!dismissOnFullSwipe) {
+        0f
     } else {
         ((overshoot - NotificationSwipeDefaults.MergeDistance) / NotificationSwipeDefaults.LidDistance).coerceIn(0f, 1f) / 2f
     }
@@ -1083,6 +1131,7 @@ private fun BoxScope.SwipeRevealMenu(
         else -> NotificationSwipeDefaults.blurColors(isDark)
     }
     val resolvedRimColor = when {
+        !isBlurEnabled() -> null
         !style.enableRim -> null
         style.rimColor == Color.Unspecified -> Color.White
         style.rimColor.alpha <= 0f -> null
@@ -1195,39 +1244,91 @@ private fun BoxScope.SwipeRevealMenu(
 private fun BoxScope.SwipeRevealCard(
     state: SwipeRevealState,
     style: SwipeRevealStyle,
+    restingOpaque: Boolean,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
     val squircleEnabled = isSquircleEnabled()
-    val cardShape = remember(
-        density,
-        state,
+    val cornerPx = with(density) { style.cornerRadius.toPx() }
+    val isDark = COUITheme.colorScheme.background.luminance() < 0.5f
+    val resolvedColor = if (style.containerColor != Color.Unspecified) {
+        style.containerColor
+    } else {
+        NotificationSwipeDefaults.containerColor(isDark)
+    }
+    val restingCardShape = remember(
+        cornerPx,
         squircleEnabled,
-        style.cornerRadius,
         style.conicCornerWeight,
         style.cornerWeight,
     ) {
-        GenericShape { size, _ ->
-            val visibleWidth = (size.width + state.offsetPx).coerceAtLeast(0f)
-            if (visibleWidth > 0f && size.height > 0f) {
-                addSwipeRevealRect(
-                    width = visibleWidth,
-                    height = size.height,
-                    cornerPx = with(density) { style.cornerRadius.toPx() },
-                    conicCornerWeight = style.conicCornerWeight,
-                    squircleCornerWeight = style.cornerWeight,
-                    squircleEnabled = squircleEnabled,
-                )
+        object : Shape {
+            private var cachedSize = Size.Unspecified
+            private var cachedOutline: Outline? = null
+
+            override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+                val existing = cachedOutline
+                if (existing != null && cachedSize == size) return existing
+                val path = Path().apply {
+                    if (size.width > 0f && size.height > 0f) {
+                        addSwipeRevealRect(
+                            width = size.width,
+                            height = size.height,
+                            cornerPx = cornerPx,
+                            conicCornerWeight = style.conicCornerWeight,
+                            squircleCornerWeight = style.cornerWeight,
+                            squircleEnabled = squircleEnabled,
+                        )
+                    }
+                }
+                return Outline.Generic(path).also {
+                    cachedSize = size
+                    cachedOutline = it
+                }
+            }
+        }
+    }
+    val cardShape = if (restingOpaque) {
+        restingCardShape
+    } else {
+        remember(
+            density,
+            state,
+            squircleEnabled,
+            style.cornerRadius,
+            style.conicCornerWeight,
+            style.cornerWeight,
+        ) {
+            GenericShape { size, _ ->
+                val visibleWidth = (size.width + state.offsetPx).coerceAtLeast(0f)
+                if (visibleWidth > 0f && size.height > 0f) {
+                    addSwipeRevealRect(
+                        width = visibleWidth,
+                        height = size.height,
+                        cornerPx = with(density) { style.cornerRadius.toPx() },
+                        conicCornerWeight = style.conicCornerWeight,
+                        squircleCornerWeight = style.cornerWeight,
+                        squircleEnabled = squircleEnabled,
+                    )
+                }
             }
         }
     }
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = style.minHeight)
-            .clip(cardShape)
-            // Inside the clip layer, so the mask stays put while the content travels.
-            .graphicsLayer { translationX = state.offsetPx },
+        modifier = if (restingOpaque) {
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = style.minHeight)
+                .background(resolvedColor, restingCardShape)
+                .clip(restingCardShape)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = style.minHeight)
+                .clip(cardShape)
+                // Inside the clip layer, so the mask stays put while the content travels.
+                .graphicsLayer { translationX = state.offsetPx }
+        },
         content = content,
     )
 }

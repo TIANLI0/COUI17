@@ -156,7 +156,7 @@ index 03dab961..df819749 100644
      val candyReleaseSpring: SpringSpec<Float> = folmeSpring(damping = 0.5f, response = 0.5f),
      // Additional COS17 PressCalc and hand-up resolver inputs follow the stable legacy fields.
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/HighlightedIconButton.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/HighlightedIconButton.kt
-index 94dc4732..435011bd 100644
+index 7d68e328..f37d979d 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/HighlightedIconButton.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/HighlightedIconButton.kt
 @@ -78,8 +78,8 @@ import io.github.suqi8.coui.kmp.theme.LocalContentColor
@@ -178,7 +178,7 @@ index 94dc4732..435011bd 100644
      val contentColor = lerp(
          scheme.onBackground,
          Color.White,
-@@ -246,17 +245,15 @@ private fun HighlightedIconButtonContent(
+@@ -251,17 +250,15 @@ private fun HighlightedIconButtonContent(
                  .couiTouchMotion(
                      enabled = enabled,
                      motionState = touchMotion,
@@ -192,7 +192,7 @@ index 94dc4732..435011bd 100644
 -                    lightParams = SpotLightDefaults.circleParams1(isDark),
 +                    // TYPE_OPAQUE_SMALL_2, the toolbar key's press light.
 +                    lightParams = SpotLightDefaults.opaqueSmall2(isDark),
-                     lightEnabled = spotLightEnabled,
+                     lightEnabled = blurEnabled && spotLightEnabled,
 -                    extraTransform = {
 -                        // Press shrink and native drag deformation belong to one visual layer.
 -                        scaleX += scale - 1f
@@ -201,19 +201,19 @@ index 94dc4732..435011bd 100644
                  )
                  .then(clickableModifier),
              contentAlignment = Alignment.Center,
-@@ -265,7 +262,10 @@ private fun HighlightedIconButtonContent(
+@@ -270,7 +267,10 @@ private fun HighlightedIconButtonContent(
                  modifier = Modifier.size(size),
                  contentAlignment = Alignment.Center,
              ) {
--                if (isDark) {
+-                if (blurEnabled && isDark) {
 +                // `ToolbarMaterialEffectDelegate` casts `coui_caustic_color_1` under the key in both
 +                // themes (#33FFFFFF dark, #2EFFFFFF light) beside the level-6 shadow; the light
 +                // theme's drop halo below stands in for that shadow.
-+                run {
++                if (blurEnabled) {
                      MaterialCausticShadow(
                          particles = listOf(
                              CausticShadowParticle(
-@@ -273,9 +273,9 @@ private fun HighlightedIconButtonContent(
+@@ -278,9 +278,9 @@ private fun HighlightedIconButtonContent(
                                  CausticShadowProfile.Toolbar,
                              ),
                          ),
@@ -226,24 +226,22 @@ index 94dc4732..435011bd 100644
                          modifier = Modifier.matchParentSize(),
                      )
                  }
-@@ -318,7 +318,15 @@ private fun HighlightedIconButtonContent(
-                                 center = center,
-                             )
-                             drawContent()
--                        },
-+                        }
-+                        // TYPE_FRAMEWORK_CIRCLE_1's second half: the fade inward from the rim
-+                        // (fadeIn 0.15 light / 0.1 dark, fadeOut 1), over the fill, under the icon.
-+                        .materialInnerGlow(
-+                            cornerRadius = size / 2,
-+                            cornerWeight = MaterialShadowEdgeDefaults.CapsuleCornerWeight,
-+                            fade = MaterialStrokeParams.frameworkCircle1(isDark).copy(edgeAlpha = 0f),
-+                            shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
-+                        ),
-                 )
-                 // Keep the icon out of the material RGB effect.
-                 Box(modifier = Modifier.matchParentSize(), contentAlignment = Alignment.Center, content = content)
-@@ -579,6 +587,12 @@ object HighlightedIconButtonDefaults {
+@@ -327,6 +327,14 @@ private fun HighlightedIconButtonContent(
+                                         )
+                                         drawContent()
+                                     }
++                                    // TYPE_FRAMEWORK_CIRCLE_1's second half: the fade inward from the rim
++                                    // (fadeIn 0.15 light / 0.1 dark, fadeOut 1), over the fill, under the icon.
++                                    .materialInnerGlow(
++                                        cornerRadius = size / 2,
++                                        cornerWeight = MaterialShadowEdgeDefaults.CapsuleCornerWeight,
++                                        fade = MaterialStrokeParams.frameworkCircle1(isDark).copy(edgeAlpha = 0f),
++                                        shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
++                                    )
+                             } else {
+                                 Modifier.drawWithContent {
+                                     drawCircle(
+@@ -601,6 +609,12 @@ object HighlightedIconButtonDefaults {
      /** ToolbarMaterialEffectDelegate uses coui_caustic_color_1: 0x33ffffff at night. */
      val DarkHaloColor = Color.White.copy(alpha = 51f / 255f)
  

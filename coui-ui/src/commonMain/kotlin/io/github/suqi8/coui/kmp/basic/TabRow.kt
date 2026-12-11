@@ -574,10 +574,19 @@ internal fun SegmentButtonRowImpl(
     if (tabs.isEmpty()) return
     val density = LocalDensity.current
     val resolvedHeight = resolvedTabRowHeight(height)
-    val containerColor = colors.backgroundColor(false)
-    val indicatorColor = colors.backgroundColor(true)
+    val blurEnabled = isBlurEnabled()
+    val containerColor = if (blurEnabled) {
+        colors.backgroundColor(false)
+    } else {
+        TabRowDefaults.solidContainerColor(colors.backgroundColor(false), isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f)
+    }
+    val indicatorColor = if (blurEnabled) {
+        colors.backgroundColor(true)
+    } else {
+        TabRowDefaults.solidIndicatorColor(colors.backgroundColor(true), isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f)
+    }
     val hasContainerSurface = contourPadding > 0.dp && containerColor.alpha > 0f
-    val blurActive = backdrop != null && isBlurEnabled()
+    val blurActive = backdrop != null && blurEnabled
     val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
 
     val resolvedBackdrop = if (hasContainerSurface && blurActive && isKitSurfaceSupported()) {
@@ -701,11 +710,12 @@ internal fun CommonSegmentButtonRow(
     val couiHaptic = rememberCouiHaptic()
     val currentHaptic by rememberUpdatedState(couiHaptic)
     val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
+    val blurEnabled = isBlurEnabled()
     val shadowColor = colors.indicatorShadowColor().takeOrElse { if (isDarkTheme) IndicatorShadowDark else IndicatorShadowLight }
     // coui_segment_button_shadow_end_color is 3/13 of coui_segment_button_shadow_color.
     val shadowEndColor = remember(shadowColor) { shadowColor.copy(alpha = shadowColor.alpha * INDICATOR_SHADOW_END_RATIO) }
-    val containerColor = colors.backgroundColor(false)
-    val indicatorColor = colors.backgroundColor(true)
+    val containerColor = if (blurEnabled) colors.backgroundColor(false) else TabRowDefaults.solidContainerColor(colors.backgroundColor(false), isDarkTheme)
+    val indicatorColor = if (blurEnabled) colors.backgroundColor(true) else TabRowDefaults.solidIndicatorColor(colors.backgroundColor(true), isDarkTheme)
     val density = LocalDensity.current
     val viewConfiguration = LocalViewConfiguration.current
     val textMeasurer = rememberTextMeasurer()
@@ -737,15 +747,15 @@ internal fun CommonSegmentButtonRow(
         CapsuleOutlineShape(cornerRadius = containerRadiusDp, squircleEnabled = squircleEnabled)
     }
     val hasContainerSurface = contourPadding > 0.dp && containerColor.alpha > 0f
-    val glassActive = hasContainerSurface && backdrop != null && isBlurEnabled()
+    val glassActive = hasContainerSurface && backdrop != null && blurEnabled
     // `COUISegmentButtonLayout.setMaterialEffectEnabled(true)` pairs the outer `TYPE_CONTENT_SEGMENT_BUTTON`
     // blur with the `TYPE_FRAMEWORK_CAPSULE_6` container edge + inner shadow (`enableContainerMaterialEffect`;
     // `TYPE_FRAMEWORK_CAPSULE_11` is only the `COUIShadowEdgeDrawable` fallback) and the
     // `TYPE_FRAMEWORK_CAPSULE_10` indicator edge (`setShadowEnable(false).setEdgeEnable(true)`).
     val resolvedContainerMaterial = containerMaterial
-        ?: if (hasContainerSurface && backdrop != null) segmentContainerStroke(isDarkTheme) else null
+        ?: if (glassActive) segmentContainerStroke(isDarkTheme) else null
     val resolvedIndicatorMaterial = indicatorMaterial
-        ?: if (hasContainerSurface && backdrop != null) MaterialStrokeParams.frameworkCapsule10(isDarkTheme) else null
+        ?: if (glassActive) MaterialStrokeParams.frameworkCapsule10(isDarkTheme) else null
     val indicatorShader = rememberMaterialShadowEdgeShader(
         enabled = resolvedIndicatorMaterial != null && isRuntimeShaderSupported(),
     )
@@ -1524,7 +1534,11 @@ object TabRowDefaults {
     fun opaqueTabRowColors(
         backgroundColor: Color = if (isDarkTheme()) OpaqueContainerDark else OpaqueContainerLight,
         contentColor: Color = COUITheme.colorScheme.onSurface,
-        selectedBackgroundColor: Color = if (isDarkTheme()) SegmentIndicatorDark else SegmentIndicatorLight,
+        selectedBackgroundColor: Color = if (isBlurEnabled()) {
+            if (isDarkTheme()) SegmentIndicatorDark else SegmentIndicatorLight
+        } else {
+            if (isDarkTheme()) SolidIndicatorDark else SolidIndicatorLight
+        },
         selectedContentColor: Color = COUITheme.colorScheme.onSurface,
         indicatorShadowColor: Color = if (isDarkTheme()) IndicatorShadowDark else IndicatorShadowLight,
     ): TabRowColors = tabRowColors(
@@ -1534,6 +1548,20 @@ object TabRowDefaults {
         selectedContentColor = selectedContentColor,
         indicatorShadowColor = indicatorShadowColor,
     )
+
+    internal fun solidContainerColor(color: Color, isDarkTheme: Boolean): Color = when {
+        color.alpha <= 0f || color.alpha >= 0.999f -> color
+        color == SegmentContainerDark -> OpaqueContainerDark
+        color == SegmentContainerLight -> OpaqueContainerLight
+        else -> color.copy(alpha = 1f)
+    }
+
+    internal fun solidIndicatorColor(color: Color, isDarkTheme: Boolean): Color = when {
+        color.alpha <= 0f || color.alpha >= 0.999f -> color
+        color == SegmentIndicatorDark -> SolidIndicatorDark
+        color == SegmentIndicatorLight -> SolidIndicatorLight
+        else -> color.copy(alpha = 1f)
+    }
 
     @Suppress("DEPRECATION")
     @Deprecated(
@@ -1656,6 +1684,10 @@ private val OpaqueContainerLight = Color(0xFFE2E3E4)
 
 /** Privacy & security dashboard `color_segment_button_background` in dark themes (#353535). */
 private val OpaqueContainerDark = Color(0xFF353535)
+
+/** Solid opaque indicator fill when blur/material effects are disabled (#F6F7F7 light / #5D5D5D dark). */
+private val SolidIndicatorLight = Color(0xFFF6F7F7)
+private val SolidIndicatorDark = Color(0xFF5D5D5D)
 
 /** COUI `COUIInEaseInterpolator`; shares [COUIInEase]. Maps the segment area to the pressed end scale. */
 private val PressedScaleEasing = COUIInEase

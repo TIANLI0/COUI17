@@ -42,7 +42,6 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
@@ -59,23 +58,21 @@ import io.github.suqi8.coui.kmp.anim.COUIInEase
 import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.DelegatingBackdrop
 import io.github.suqi8.coui.kmp.blur.InternalCouiBlurApi
-import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.acquireBackdropSampling
 import io.github.suqi8.coui.kmp.blur.isBlurEnabled
-import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.blur.releaseBackdropSampling
 import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayeredBackdrop
+import io.github.suqi8.coui.kmp.blur.unwrapLayerBackdrop
 import io.github.suqi8.coui.kmp.kit.backdrop.CouiBackdrop
 import io.github.suqi8.coui.kmp.kit.effect.preferFastAnimatingFloatingSurfaces
 import io.github.suqi8.coui.kmp.kit.effect.useSharedTopStripBackdropLayer
 import io.github.suqi8.coui.kmp.kit.topappbar.CouiTopAppBarDefaults
 import io.github.suqi8.coui.kmp.kit.topappbar.LocalCouiToolbarBackdrop
 import io.github.suqi8.coui.kmp.kit.topappbar.LocalCouiToolbarSampleBlurRadius
-import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.ceil
 import kotlin.math.round
-import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositingStrategy
 
 /**
@@ -147,53 +144,7 @@ import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositin
  */
 private const val FILTER_COLLAPSE_FADE_MILLIS = 90
 private val FILTER_COLLAPSE_TUCK_DISTANCE = 6.dp
-private const val SEARCH_ROW_LIGHT_VEIL_MAX = 0.48f
-private const val SEARCH_ROW_DARK_VEIL_MAX = 0.20f
-private const val CHIP_ROW_LIGHT_VEIL_MAX = 0.67f
-private const val CHIP_ROW_DARK_VEIL_MAX = 0.35f
-
-@OptIn(InternalCouiBlurApi::class)
-private class SearchRowVeiledBackdrop(
-    override val upstreamBackdrop: Backdrop,
-    private val pageColor: Color,
-    private val veilColor: Color,
-    private val veilMax: Float,
-    private val scrollFraction: () -> Float,
-) : DelegatingBackdrop {
-
-    override val isCoordinatesDependent: Boolean
-        get() = upstreamBackdrop.isCoordinatesDependent
-
-    override val offsetResidualX: Float
-        get() = upstreamBackdrop.offsetResidualX
-
-    override val offsetResidualY: Float
-        get() = upstreamBackdrop.offsetResidualY
-
-    override fun DrawScope.drawBackdrop(
-        density: Density,
-        coordinates: LayoutCoordinates?,
-        layerBlock: (GraphicsLayerScope.() -> Unit)?,
-        downscaleFactor: Int,
-    ) {
-        val margin = maxOf(size.width, size.height) * 2f + 256f
-        val coverTopLeft = Offset(-margin, -margin)
-        val coverSize = Size(size.width + margin * 2f, size.height + margin * 2f)
-        drawRect(color = pageColor, topLeft = coverTopLeft, size = coverSize)
-        with(upstreamBackdrop) {
-            drawBackdrop(
-                density = density,
-                coordinates = coordinates,
-                layerBlock = layerBlock,
-                downscaleFactor = downscaleFactor,
-            )
-        }
-        val veil = veilMax * scrollFraction().coerceIn(0f, 1f)
-        if (veil > 0.001f) {
-            drawRect(color = veilColor, topLeft = coverTopLeft, size = coverSize, alpha = veil)
-        }
-    }
-}
+private val ZeroChipVeil: () -> Color = { Color.Transparent }
 
 /**
  * Captures the page region behind [SearchFilterTopAppBar] (`width × (barHeight + extraHeight)`)
@@ -386,24 +337,8 @@ fun SearchFilterTopAppBar(
         0.dp
     }
     val barHeight = statusBarTop + rowsHeight
-    val pageColor = COUITheme.colorScheme.background
-    val isDark = pageColor.luminance() < 0.5f
     val blurEnabled = isBlurEnabled()
     val fastGlass = LocalTransitionFastGlass.current || (preferFastAnimatingFloatingSurfaces && searchBarCollapsing)
-    val veilColor = if (isDark) Color.Black else containerColor
-    val searchVeilMax = if (isDark) SEARCH_ROW_DARK_VEIL_MAX else SEARCH_ROW_LIGHT_VEIL_MAX
-    val chipVeilMax = if (isDark) CHIP_ROW_DARK_VEIL_MAX else CHIP_ROW_LIGHT_VEIL_MAX
-    val currentScrollFraction = rememberUpdatedState(scrollFraction)
-    // Quantize the clamped scroll fraction inside derivedStateOf so once the list scrolls past
-    // the 30dp ramp (99% of scrolling), downstream backdrop consumers do not invalidate and
-    // rebuild RenderEffects on every scroll pixel.
-    val quantizedScrollFraction by remember {
-        derivedStateOf {
-            val raw = currentScrollFraction.value().coerceIn(0f, 1f)
-            (raw * 32f).roundToInt() / 32f
-        }
-    }
-    val upstream = backdrop as? LayerBackdrop
     val useSharedTopStrip = useSharedTopStripBackdropLayer && blurEnabled && !fastGlass && backdrop != null
     val stripDownscale = if (density.density >= 2f) 2 else 1
     val sharedTopStrip = if (useSharedTopStrip) {
@@ -426,57 +361,35 @@ fun SearchFilterTopAppBar(
         }
     }
     val effectiveStripBackdrop = sharedTopStrip ?: backdrop
-    // Zero-offscreen-layer backdrop decorator for the search row's CouiFloatingSurfaces capsules:
-    // composites the live page + restrained veil (48% light / 20% dark) directly inside each
-    // capsule's local patch recording without allocating an extra full-width LayerBackdrop pass.
-    val searchRowVeiledBackdrop = if (effectiveStripBackdrop != null) {
-        remember(effectiveStripBackdrop, pageColor, veilColor, searchVeilMax) {
-            SearchRowVeiledBackdrop(
-                upstreamBackdrop = effectiveStripBackdrop,
-                pageColor = pageColor,
-                veilColor = veilColor,
-                veilMax = searchVeilMax,
-                scrollFraction = { quantizedScrollFraction },
-            )
+
+    val recordBarMaterial = !preferFastAnimatingFloatingSurfaces && blurEnabled && !fastGlass && effectiveStripBackdrop != null
+
+    @OptIn(InternalCouiBlurApi::class)
+    val upstreamLayer = if (recordBarMaterial) effectiveStripBackdrop?.unwrapLayerBackdrop() else null
+    val barMaterialLayer = if (recordBarMaterial) {
+        if (upstreamLayer != null) {
+            rememberLayerBackdrop(upstream = upstreamLayer)
+        } else {
+            rememberLayerBackdrop()
         }
     } else {
         null
     }
-    // Compatibility LayerBackdrop exposed via LocalBackdrop for custom searchRow callers that
-    // expect a LayerBackdrop directly. Because TopAppBarSearchBar / SearchViewAnimate consume
-    // LocalCouiToolbarBackdrop (backed by searchRowVeiledBackdrop), this layer remains idle
-    // (hasConsumers == false) and records zero pixels during normal scrolling.
-    var searchCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
-    val searchRowLayerBackdrop = if (upstream != null) {
-        rememberLayerBackdrop(upstream = upstream) {
-            drawRect(pageColor)
-            val coords = searchCoords
-            if (coords != null && coords.isAttached) {
-                with(upstream) {
-                    drawBackdrop(
-                        density = this@rememberLayerBackdrop,
-                        coordinates = coords,
-                        layerBlock = null,
-                        downscaleFactor = 1,
-                    )
-                }
-            }
-            val veil = searchVeilMax * quantizedScrollFraction
-            if (veil > 0f) drawRect(veilColor, alpha = veil)
-        }
+    val recordedBarBackdrop = if (barMaterialLayer != null && effectiveStripBackdrop != null) {
+        rememberLayeredBackdrop(parent = effectiveStripBackdrop, overlay = barMaterialLayer)
+    } else if (blurEnabled && !fastGlass && effectiveStripBackdrop != null) {
+        rememberAppBarVeiledBackdrop(
+            scrollFraction = scrollFraction,
+            containerColor = containerColor,
+            backdrop = effectiveStripBackdrop,
+        )
     } else {
         null
     }
-    val searchRowBackdrop = searchRowLayerBackdrop ?: backdrop
+    val searchRowBackdrop = if (blurEnabled) (recordedBarBackdrop ?: backdrop) else null
     val chipBackdrop: Backdrop? = when {
         !blurEnabled || fastGlass || effectiveStripBackdrop == null -> null
-        else -> effectiveStripBackdrop
-    }
-    val chipVeilProvider: (() -> Color) = remember(veilColor, chipVeilMax) {
-        {
-            val alpha = chipVeilMax * quantizedScrollFraction
-            if (alpha > 0.001f) veilColor.copy(alpha = alpha) else Color.Transparent
-        }
+        else -> recordedBarBackdrop ?: effectiveStripBackdrop
     }
     val materialRamp = if (filtersMounted) {
         twoRowAppBarMaterialRamp(
@@ -490,7 +403,6 @@ fun SearchFilterTopAppBar(
     }
     val tuckDistancePx = with(density) { FILTER_COLLAPSE_TUCK_DISTANCE.toPx() }
     val extraHeightPx = with(density) { extraHeight.toPx() }
-    val searchLayerHeight = statusBarTop + firstRowHeight + 16.dp
     CompositionLocalProvider(LocalEdgeToEdge provides true) {
         Layout(
             modifier = modifier
@@ -512,29 +424,18 @@ fun SearchFilterTopAppBar(
                     },
                 ),
             content = {
-                AppBarMaterialLayout(
-                    materialEnabled = true,
-                    modifier = Modifier.fillMaxWidth().height(barHeight),
-                    containerColor = containerColor,
-                    backdrop = if (fastGlass) null else effectiveStripBackdrop,
-                    extraHeight = extraHeight,
-                    scrollFraction = scrollFraction,
-                    platformRenderer = platformRenderer,
-                    materialRamp = materialRamp,
-                ) {}
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(searchLayerHeight)
-                        .onGloballyPositioned { searchCoords = it }
-                        .then(
-                            if (blurEnabled && searchRowLayerBackdrop != null) {
-                                Modifier.layerBackdrop(searchRowLayerBackdrop)
-                            } else {
-                                Modifier
-                            },
-                        ),
-                )
+                ProvideAppBarMaterialRecorder(barMaterialLayer) {
+                    AppBarMaterialLayout(
+                        materialEnabled = true,
+                        modifier = Modifier.fillMaxWidth().height(barHeight),
+                        containerColor = containerColor,
+                        backdrop = if (fastGlass) null else effectiveStripBackdrop,
+                        extraHeight = extraHeight,
+                        scrollFraction = scrollFraction,
+                        platformRenderer = platformRenderer,
+                        materialRamp = materialRamp,
+                    ) {}
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -546,11 +447,15 @@ fun SearchFilterTopAppBar(
                         modifier = Modifier.fillMaxWidth().height(firstRowHeight),
                         contentAlignment = Alignment.Center,
                     ) {
-                        val searchCouiBackdrop = remember(searchRowVeiledBackdrop, density) {
-                            searchRowVeiledBackdrop?.let { CouiBackdrop(it, density) }
+                        val searchCouiBackdrop = remember(recordedBarBackdrop, density) {
+                            recordedBarBackdrop?.let { CouiBackdrop(it, density) }
                         }
                         searchCouiBackdrop?.RetainWhileComposed()
-                        val toolbarBackdrop = searchCouiBackdrop ?: LocalCouiToolbarBackdrop.current
+                        val toolbarBackdrop = if (blurEnabled) {
+                            searchCouiBackdrop ?: LocalCouiToolbarBackdrop.current
+                        } else {
+                            null
+                        }
                         val sampleBlur = if (searchCouiBackdrop != null) {
                             with(density) { CouiTopAppBarDefaults.referenceBlurRadius.toPx() }
                         } else {
@@ -587,12 +492,8 @@ fun SearchFilterTopAppBar(
                                 },
                             contentAlignment = Alignment.Center,
                         ) {
-                            // Sample the page backdrop directly with the bar's surface veil folded
-                            // into the chips' blend pass (mathematically equivalent to blurring
-                            // pre-veiled pixels, without replaying AppBarMaterialLayout's
-                            // progressive blur on every scroll frame).
                             CompositionLocalProvider(
-                                LocalChipTabBackdropVeil provides chipVeilProvider,
+                                LocalChipTabBackdropVeil provides ZeroChipVeil,
                             ) {
                                 ChipTabGroup(
                                     tabs = filters,
@@ -621,11 +522,9 @@ fun SearchFilterTopAppBar(
             // The material node is taller than the bar by the fade band, so it has to be measured
             // without the bar's height cap; the rows decide the size this component reports.
             val material = measurables[0].measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-            val searchLayer = measurables[1].measure(constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity))
-            val rows = measurables[2].measure(constraints.copy(minHeight = 0))
+            val rows = measurables[1].measure(constraints.copy(minHeight = 0))
             layout(rows.width, rows.height) {
                 material.placeRelative(0, 0)
-                searchLayer.placeRelative(0, 0)
                 rows.placeRelative(0, 0)
             }
         }

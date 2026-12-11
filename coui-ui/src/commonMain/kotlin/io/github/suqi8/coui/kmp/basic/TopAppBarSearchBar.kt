@@ -44,6 +44,7 @@ import androidx.navigationevent.compose.rememberNavigationEventState
 import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.BlendColorEntry
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
+import io.github.suqi8.coui.kmp.blur.isBlurEnabled
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.basic.Search
 import io.github.suqi8.coui.kmp.kit.backdrop.CouiBackdrop
@@ -216,7 +217,8 @@ private fun TopAppBarSearchBarImpl(
 
     BindSearchFilterBarBridge(expanded = expanded)
 
-    val useKitSurface = isKitSurfaceSupported() && isKitSearchBarSupported() && resolvedBackdrop != null
+    val blurEnabled = isBlurEnabled()
+    val useKitSurface = blurEnabled && isKitSurfaceSupported() && isKitSearchBarSupported() && resolvedBackdrop != null
 
     if (scrollBehavior != null) {
         if (useKitSurface) {
@@ -446,23 +448,27 @@ private fun TopAppBarSearchBarImpl(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             if (showSearchButton) {
-                                // 和展开后的胶囊用同一套材质：采样背景模糊 + 边缘光，
-                                // 没有采样层时退回半透明填充。
                                 val buttonColor = SearchBarDefaults.searchBarColors().backgroundColor
                                 Box(
                                     modifier = Modifier
                                         .size(40.dp)
                                         .clip(CircleShape)
-                                        .couiGlassSurface(
-                                            backdrop = effectiveBackdrop,
-                                            shape = CircleShape,
-                                            containerColor = Color.Transparent,
-                                            fallback = Modifier.background(buttonColor),
-                                            blurRadius = SearchViewAnimateDefaults.GlassBlurRadius,
-                                            blendColors = remember(buttonColor) {
-                                                listOf(BlendColorEntry(color = buttonColor))
+                                        .then(
+                                            if (blurEnabled) {
+                                                Modifier.couiGlassSurface(
+                                                    backdrop = effectiveBackdrop,
+                                                    shape = CircleShape,
+                                                    containerColor = Color.Transparent,
+                                                    fallback = Modifier.background(buttonColor),
+                                                    blurRadius = SearchViewAnimateDefaults.GlassBlurRadius,
+                                                    blendColors = remember(buttonColor) {
+                                                        listOf(BlendColorEntry(color = buttonColor))
+                                                    },
+                                                    highlight = rememberGlassHighlight(GlassContainer.Small, effectiveBackdrop),
+                                                )
+                                            } else {
+                                                Modifier.background(buttonColor)
                                             },
-                                            highlight = rememberGlassHighlight(GlassContainer.Small, effectiveBackdrop),
                                         )
                                         .clickable(
                                             interactionSource = null,

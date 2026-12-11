@@ -43,6 +43,7 @@ import io.github.suqi8.coui.kmp.anim.COUIInEase
 import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.BlendColorEntry
 import io.github.suqi8.coui.kmp.blur.BlurBlendMode
+import io.github.suqi8.coui.kmp.blur.isBlurEnabled
 import io.github.suqi8.coui.kmp.core.ExperimentalCOUIApi
 import io.github.suqi8.coui.kmp.squircle.isSquircleEnabled
 import io.github.suqi8.coui.kmp.theme.COUITheme
@@ -224,13 +225,14 @@ fun Button(
         }
         weightFor
     }
+    val blurEnabled = isBlurEnabled()
     val resolvedEdgeStroke = if (edgeStroke != null && !enabled) {
         val isPrimaryStroke = isPrimary || edgeStroke == MaterialStrokeParams.contentCapsule4(isDark)
         ButtonDefaults.disabledEdgeStroke(edgeStroke, isPrimary = isPrimaryStroke, isDark = isDark)
     } else {
         edgeStroke
     }
-    val rimModifier = if (resolvedEdgeStroke != null && fillColor.alpha > 0f) {
+    val rimModifier = if (blurEnabled && resolvedEdgeStroke != null && fillColor.alpha > 0f) {
         Modifier.materialShadowEdgeBySize(
             stroke = resolvedEdgeStroke,
             cornerWeightFor = rimCornerWeightFor,
@@ -965,7 +967,16 @@ object ButtonDefaults {
     @Composable
     internal fun secondaryFillColor(): Color {
         val scheme = COUITheme.colorScheme
-        if (scheme.background.luminance() < 0.5f) return SecondaryFillDark
+        val isDark = scheme.background.luminance() < 0.5f
+        if (!isBlurEnabled()) {
+            if (isDark) return SecondarySolidFillDark
+            val hostColor = LocalButtonHostColor.current
+            val onNearWhiteLightSurface = hostColor != Color.Unspecified &&
+                hostColor.alpha >= 0.9f &&
+                hostColor.luminance() >= NEAR_WHITE_HOST_LUMINANCE_THRESHOLD
+            return if (onNearWhiteLightSurface) SecondarySolidFillLightOnWhite else SecondarySolidFillLight
+        }
+        if (isDark) return SecondaryFillDark
         val hostColor = LocalButtonHostColor.current
         val onNearWhiteLightSurface = hostColor != Color.Unspecified &&
             hostColor.alpha >= 0.9f &&
@@ -1079,6 +1090,10 @@ private val SecondaryFillLight = Color(0xCCFFFFFF)
 
 /** Dark-theme secondary button fill (`TYPE_CONTENT_SECONDARY_BUTTON`, `#33FFFFFF`). */
 private val SecondaryFillDark = Color(0x33FFFFFF)
+
+private val SecondarySolidFillLight = Color(0xFFEBEBEB)
+private val SecondarySolidFillLightOnWhite = Color(0xFFDFE0E2)
+private val SecondarySolidFillDark = Color(0xFF3D3D3D)
 
 /** Luminance threshold above which a light host container is treated as near-white (`#FFFFFF`). */
 private const val NEAR_WHITE_HOST_LUMINANCE_THRESHOLD = 0.96f

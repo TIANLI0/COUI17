@@ -27,11 +27,28 @@ private val _navHome: ImageVector by lazy {
     outlineVector(
         name = "Line.NavHome",
         paths = listOf(
-            "M3.1,11.2C3.1,9.85 3.62,9.18 4.72,8.26L10.35,3.58C11.32,2.77 12.68,2.77 13.65,3.58" +
-                "L19.28,8.26C20.38,9.18 20.9,9.85 20.9,11.2V17.45C20.9,19.75 19.75,20.9 17.45,20.9" +
-                "H15.8C15.2,20.9 14.9,20.6 14.9,20V16.65C14.9,15.05 13.6,13.75 12,13.75" +
-                "C10.4,13.75 9.1,15.05 9.1,16.65V20C9.1,20.6 8.8,20.9 8.2,20.9H6.55" +
-                "C4.25,20.9 3.1,19.75 3.1,17.45V11.2Z",
+            "M3.3,11.2C3.3,9.85 3.82,9.18 4.9,8.28L10.38,3.68C11.32,2.88 12.68,2.88 13.62,3.68" +
+                "L19.1,8.28C20.18,9.18 20.7,9.85 20.7,11.2V17.4C20.7,19.65 19.6,20.75 17.35,20.75" +
+                "H15.7C15.15,20.75 14.85,20.45 14.85,19.9V16.65C14.85,15.08 13.57,13.8 12,13.8" +
+                "C10.43,13.8 9.15,15.08 9.15,16.65V19.9C9.15,20.45 8.85,20.75 8.3,20.75H6.65" +
+                "C4.4,20.75 3.3,19.65 3.3,17.4Z",
+        ),
+    )
+}
+
+/** Bottom navigation Follow (1.80dp rounded dual-person outline, paired with [io.github.suqi8.coui.kmp.icon.solid.NavFollow]). */
+val COUIIcons.Line.NavFollow: ImageVector
+    get() = _navFollow
+
+private val _navFollow: ImageVector by lazy {
+    outlineVector(
+        name = "Line.NavFollow",
+        paths = listOf(
+            circlePath(9.2f, 7.8f, 3.0f),
+            "M3.3,18.9C3.3,15.65 5.8,13.8 9.2,13.8C12.6,13.8 15.1,15.65 15.1,18.9" +
+                "C15.1,20.05 14.35,20.75 13.0,20.75H5.4C4.05,20.75 3.3,20.05 3.3,18.9Z",
+            circlePath(16.6f, 8.9f, 2.25f),
+            "M16.4,14.1C19.0,14.35 20.7,15.9 20.7,18.35C20.7,19.45 20.0,20.15 18.75,20.15H17.5",
         ),
     )
 }
@@ -61,9 +78,9 @@ private val _navMe: ImageVector by lazy {
     outlineVector(
         name = "Line.NavMe",
         paths = listOf(
-            circlePath(12f, 7.5f, 3.45f),
-            "M4.25,18.55C4.25,15.48 7.38,13.75 12,13.75C16.62,13.75 19.75,15.48 19.75,18.55" +
-                "C19.75,19.95 18.85,20.85 17.15,20.85H6.85C5.15,20.85 4.25,19.95 4.25,18.55Z",
+            circlePath(12f, 7.5f, 3.4f),
+            "M4.3,18.6C4.3,15.55 7.4,13.8 12,13.8C16.6,13.8 19.7,15.55 19.7,18.6" +
+                "C19.7,19.95 18.85,20.75 17.2,20.75H6.8C5.15,20.75 4.3,19.95 4.3,18.6Z",
         ),
     )
 }
@@ -147,9 +164,9 @@ private val _download: ImageVector by lazy {
     outlineVector(
         name = "Line.Download",
         paths = listOf(
-            "M12,3.8V14.4",
-            "M8.1,10.7L12,14.6L15.9,10.7",
-            "M4.1,14.8V17.1C4.1,19.1 5.1,20.1 7.1,20.1H16.9C18.9,20.1 19.9,19.1 19.9,17.1V14.8",
+            "M12,4.4V14.8",
+            "M8.1,11.0L12,14.9L15.9,11.0",
+            "M4.8,17.0V18.0C4.8,19.1 5.6,19.8 6.8,19.8H17.2C18.4,19.8 19.2,19.1 19.2,18.0V17.0",
         ),
     )
 }
@@ -334,21 +351,14 @@ val COUIIcons.Line.Comment: ImageVector
     get() = _comment
 
 private val _comment: ImageVector by lazy {
-    outlineVector("Line.Comment") {
-        moveTo(5.5f, 4.5f)
-        horizontalLineTo(18.5f)
-        curveTo(19.6f, 4.5f, 20.5f, 5.4f, 20.5f, 6.5f)
-        verticalLineTo(15f)
-        curveTo(20.5f, 16.1f, 19.6f, 17f, 18.5f, 17f)
-        horizontalLineTo(11f)
-        lineTo(6.5f, 20.5f)
-        verticalLineTo(17f)
-        horizontalLineTo(5.5f)
-        curveTo(4.4f, 17f, 3.5f, 16.1f, 3.5f, 15f)
-        verticalLineTo(6.5f)
-        curveTo(3.5f, 5.4f, 4.4f, 4.5f, 5.5f, 4.5f)
-        close()
-    }
+    outlineVector(
+        name = "Line.Comment",
+        paths = listOf(
+            "M6.2,4.4H17.8C19.55,4.4 20.6,5.45 20.6,7.2V14.4C20.6,16.15 19.55,17.2 17.8,17.2" +
+                "H11.0L7.0,20.25C6.4,20.7 5.6,20.25 5.6,19.5V17.2C4.2,17.0 3.4,16.0 3.4,14.4" +
+                "V7.2C3.4,5.45 4.45,4.4 6.2,4.4Z",
+        ),
+    )
 }
 
 /** 喜欢 / 红心轮廓（与 [io.github.suqi8.coui.kmp.icon.solid.HeartFill] 成对）。 */
@@ -395,73 +405,44 @@ val COUIIcons.Line.Emoji: ImageVector
 private val _emoji: ImageVector by lazy {
     outlineVector(
         name = "Line.Emoji",
-        strokeWidth = UNIFIED_STROKE_WIDTH,
-        strokeLineCap = StrokeCap.Round,
-        strokeLineJoin = StrokeJoin.Miter,
-    ) {
-        moveTo(21f, 12f)
-        curveTo(21f, 16.97f, 16.97f, 21f, 12f, 21f)
-        curveTo(7.03f, 21f, 3f, 16.97f, 3f, 12f)
-        curveTo(3f, 7.03f, 7.03f, 3f, 12f, 3f)
-        curveTo(16.97f, 3f, 21f, 7.03f, 21f, 12f)
-        close()
-        moveTo(9f, 9.5f)
-        lineTo(9f, 9.6f)
-        moveTo(15f, 9.5f)
-        lineTo(15f, 9.6f)
-        moveTo(8f, 14f)
-        curveTo(9f, 15.5f, 10.4f, 16.3f, 12f, 16.3f)
-        curveTo(13.6f, 16.3f, 15f, 15.5f, 16f, 14f)
-    }
+        paths = listOf(
+            circlePath(12f, 12f, 8.6f),
+            "M9.1,9.6V9.7",
+            "M14.9,9.6V9.7",
+            "M8.2,13.8C9.2,15.3 10.5,16.0 12,16.0C13.5,16.0 14.8,15.3 15.8,13.8",
+        ),
+    )
 }
 
-/** 提及 @ 符号（1.90dp 线性轮廓）。 */
+/** 提及 @ 符号（1.80dp 线性轮廓，居中且右下开口）。 */
 val COUIIcons.Line.At: ImageVector
     get() = _at
 
 private val _at: ImageVector by lazy {
     outlineVector(
         name = "Line.At",
-        strokeLineCap = StrokeCap.Round,
-        strokeLineJoin = StrokeJoin.Miter,
-    ) {
-        moveTo(19.5f, 12f)
-        curveTo(19.5f, 16.14f, 16.14f, 19.5f, 12f, 19.5f)
-        curveTo(7.86f, 19.5f, 4.5f, 16.14f, 4.5f, 12f)
-        curveTo(4.5f, 7.86f, 7.86f, 4.5f, 12f, 4.5f)
-        curveTo(16.14f, 4.5f, 19.5f, 7.86f, 19.5f, 12f)
-        verticalLineTo(13.2f)
-        curveTo(19.5f, 14.9f, 20.3f, 15.8f, 21.4f, 15.8f)
-        curveTo(22.5f, 15.8f, 23f, 14.8f, 23f, 13.2f)
-        verticalLineTo(12f)
-        moveTo(15.8f, 12f)
-        curveTo(15.8f, 14.1f, 14.1f, 15.8f, 12f, 15.8f)
-        curveTo(9.9f, 15.8f, 8.2f, 14.1f, 8.2f, 12f)
-        curveTo(8.2f, 9.9f, 9.9f, 8.2f, 12f, 8.2f)
-        curveTo(14.1f, 8.2f, 15.8f, 9.9f, 15.8f, 12f)
-        verticalLineTo(12f)
-    }
+        paths = listOf(
+            circlePath(11.6f, 12.0f, 3.3f),
+            "M14.9,9.0V13.4C14.9,15.0 16.0,15.8 17.5,15.8C19.2,15.8 20.4,14.4 20.4,12.0" +
+                "A8.6,8.6 0 1,0 16.8,19.0",
+        ),
+    )
 }
 
-/** 话题斜体井号（1.90dp 线性轮廓）。 */
+/** 话题斜体井号（1.80dp 线性轮廓）。 */
 val COUIIcons.Line.Topic: ImageVector
     get() = _topic
 
 private val _topic: ImageVector by lazy {
     outlineVector(
         name = "Line.Topic",
-        strokeLineCap = StrokeCap.Round,
-        strokeLineJoin = StrokeJoin.Miter,
-    ) {
-        moveTo(9.5f, 3.5f)
-        lineTo(7.5f, 20.5f)
-        moveTo(16.5f, 3.5f)
-        lineTo(14.5f, 20.5f)
-        moveTo(4f, 9f)
-        horizontalLineTo(20.5f)
-        moveTo(3.5f, 15f)
-        horizontalLineTo(20f)
-    }
+        paths = listOf(
+            "M9.6,4.0L7.6,20.0",
+            "M16.4,4.0L14.4,20.0",
+            "M4.2,9.2H20.2",
+            "M3.8,14.8H19.8",
+        ),
+    )
 }
 
 /** 超话前缀：双环螺旋钻石轮廓（1.65dp 线宽）。 */
@@ -566,7 +547,7 @@ val COUIIcons.Line.ArrowUp: ImageVector
     get() = _arrowUp
 
 private val _arrowUp: ImageVector by lazy {
-    outlineVector("Line.ArrowUp", strokeWidth = 2.0f) {
+    outlineVector("Line.ArrowUp", strokeWidth = UNIFIED_STROKE_WIDTH) {
         moveTo(12f, 19.5f)
         lineTo(12f, 4.8f)
         moveTo(5.8f, 11f)
@@ -575,12 +556,12 @@ private val _arrowUp: ImageVector by lazy {
     }
 }
 
-/** 竖直向下箭头（2.0dp 线宽，[ArrowUp] 镜像）。 */
+/** 竖直向下箭头（1.80dp 线宽，[ArrowUp] 镜像）。 */
 val COUIIcons.Line.ArrowDown: ImageVector
     get() = _arrowDown
 
 private val _arrowDown: ImageVector by lazy {
-    outlineVector("Line.ArrowDown", strokeWidth = 2.0f) {
+    outlineVector("Line.ArrowDown", strokeWidth = UNIFIED_STROKE_WIDTH) {
         moveTo(12f, 4.5f)
         lineTo(12f, 19.2f)
         moveTo(5.8f, 13f)
@@ -589,42 +570,33 @@ private val _arrowDown: ImageVector by lazy {
     }
 }
 
-/** 紧凑向下尖角箭头（2.1dp 线宽，用于标题下拉触发器）。 */
+/** 紧凑向下尖角箭头（1.80dp 线宽，用于标题下拉触发器）。 */
 val COUIIcons.Line.ChevronDown: ImageVector
     get() = _chevronDown
 
 private val _chevronDown: ImageVector by lazy {
-    outlineVector("Line.ChevronDown", strokeWidth = 2.1f) {
+    outlineVector("Line.ChevronDown", strokeWidth = UNIFIED_STROKE_WIDTH) {
         moveTo(6.5f, 9.5f)
         lineTo(12f, 15f)
         lineTo(17.5f, 9.5f)
     }
 }
 
-/** 点赞大拇指（1.90dp 线性轮廓）。 */
+/** 点赞大拇指（1.80dp 线性轮廓，袖口右墙在 8.6f，与 [io.github.suqi8.coui.kmp.icon.solid.ThumbUp] 成对）。 */
 val COUIIcons.Line.ThumbUp: ImageVector
     get() = _thumbUp
 
 private val _thumbUp: ImageVector by lazy {
-    outlineVector("Line.ThumbUp") {
-        moveTo(4.0f, 11.2f)
-        curveTo(4.0f, 10.4f, 4.6f, 9.8f, 5.4f, 9.8f)
-        horizontalLineTo(7.6f)
-        verticalLineTo(20.0f)
-        horizontalLineTo(5.4f)
-        curveTo(4.6f, 20.0f, 4.0f, 19.4f, 4.0f, 18.6f)
-        close()
-        moveTo(7.6f, 10.6f)
-        lineTo(11.3f, 4.4f)
-        curveTo(11.7f, 3.7f, 12.6f, 3.5f, 13.3f, 3.9f)
-        curveTo(13.9f, 4.3f, 14.2f, 5.0f, 14.0f, 5.7f)
-        lineTo(13.1f, 9.2f)
-        horizontalLineTo(18.1f)
-        curveTo(19.5f, 9.2f, 20.5f, 10.4f, 20.2f, 11.8f)
-        lineTo(18.9f, 18.0f)
-        curveTo(18.6f, 19.2f, 17.6f, 20.0f, 16.4f, 20.0f)
-        horizontalLineTo(7.6f)
-    }
+    outlineVector(
+        name = "Line.ThumbUp",
+        paths = listOf(
+            "M4.0,11.2C4.0,10.35 4.65,9.7 5.5,9.7H8.6V19.9H5.5C4.65,19.9 4.0,19.25 4.0,18.4Z",
+            "M8.6,10.5L11.55,4.35C11.95,3.65 12.85,3.45 13.55,3.85" +
+                "C14.18,4.22 14.48,4.95 14.25,5.68L13.4,9.15H18.0" +
+                "C19.45,9.15 20.45,10.35 20.15,11.78L18.9,17.95" +
+                "C18.6,19.12 17.6,19.9 16.4,19.9H8.6",
+        ),
+    )
 }
 
 /** 撰写 / 发出的评论（1.90dp 线性纸张与书写笔）。 */
@@ -661,17 +633,13 @@ val COUIIcons.Line.History: ImageVector
     get() = _history
 
 private val _history: ImageVector by lazy {
-    outlineVector("Line.History") {
-        moveTo(20.5f, 12.0f)
-        curveTo(20.5f, 16.69f, 16.69f, 20.5f, 12.0f, 20.5f)
-        curveTo(7.31f, 20.5f, 3.5f, 16.69f, 3.5f, 12.0f)
-        curveTo(3.5f, 7.31f, 7.31f, 3.5f, 12.0f, 3.5f)
-        curveTo(16.69f, 3.5f, 20.5f, 7.31f, 20.5f, 12.0f)
-        close()
-        moveTo(12.0f, 7.6f)
-        verticalLineTo(12.0f)
-        lineTo(15.2f, 13.9f)
-    }
+    outlineVector(
+        name = "Line.History",
+        paths = listOf(
+            circlePath(12.0f, 12.0f, 8.6f),
+            "M12.0,7.6V12.0L15.2,13.9",
+        ),
+    )
 }
 
 /** 附近 / 位置（1.90dp 线性水滴定位标）。 */
@@ -1016,4 +984,49 @@ private val _cloud: ImageVector by lazy {
         curveTo(3.0f, 16.5f, 4.8f, 18.2f, 7.2f, 18.2f)
         close()
     }
+}
+
+/** Account circle outline (1.80dp ring with head and shoulders). */
+val COUIIcons.Line.AccountCircle: ImageVector
+    get() = _accountCircle
+
+private val _accountCircle: ImageVector by lazy {
+    outlineVector(
+        name = "Line.AccountCircle",
+        paths = listOf(
+            circlePath(12.0f, 12.0f, 8.8f),
+            circlePath(12.0f, 9.4f, 2.55f),
+            "M7.25,18.55C7.85,15.85 9.7,14.45 12.0,14.45C14.3,14.45 16.15,15.85 16.75,18.55",
+        ),
+    )
+}
+
+/** Collapse fullscreen arrows (1.80dp diagonal inward arrows, paired with [ExpandFullscreen]). */
+val COUIIcons.Line.CollapseFullscreen: ImageVector
+    get() = _collapseFullscreen
+
+private val _collapseFullscreen: ImageVector by lazy {
+    outlineVector(
+        name = "Line.CollapseFullscreen",
+        paths = listOf(
+            "M10.0,4.8H4.8V10.0",
+            "M4.8,4.8L10.6,10.6",
+            "M14.0,19.2H19.2V14.0",
+            "M19.2,19.2L13.4,13.4",
+        ),
+    )
+}
+
+/** Phone model outline (1.80dp rounded handset with speaker bar). */
+val COUIIcons.Line.PhoneModel: ImageVector
+    get() = _phoneModel
+
+private val _phoneModel: ImageVector by lazy {
+    outlineVector(
+        name = "Line.PhoneModel",
+        paths = listOf(
+            roundedRectPath(7.0f, 2.4f, 10.0f, 19.2f, 2.4f),
+            "M10.2,5.4H13.8",
+        ),
+    )
 }

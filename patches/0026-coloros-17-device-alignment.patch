@@ -141,7 +141,7 @@ index a4d1a14..d1324be 100644
              val verticalGap = if (isPointAnchored) 0 else popupMargin.bottom
              val topGap = if (isPointAnchored) 0 else popupMargin.top
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBar.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBar.kt
-index 1912f64..cd10ad2 100644
+index 83fa8839..65eb81e6 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBar.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/SearchBar.kt
 @@ -4,13 +4,13 @@ package io.github.suqi8.coui.kmp.basic
@@ -209,8 +209,8 @@ index 1912f64..cd10ad2 100644
                  ) {
                      Box(
                          modifier = Modifier.padding(
-@@ -1235,10 +1240,11 @@ private fun materialBarColor(): Color = if (COUITheme.colorScheme.background.lum
-     Color(0x99FFFFFF)
+@@ -1242,10 +1247,11 @@ private fun materialBarColor(): Color {
+     }
  }
  
 -private val MoveEase = CubicBezierEasing(0.3f, 0f, 0.1f, 1f)

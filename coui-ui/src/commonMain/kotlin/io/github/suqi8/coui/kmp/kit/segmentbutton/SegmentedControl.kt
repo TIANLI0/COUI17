@@ -196,7 +196,7 @@ internal fun SegmentedControl(
 
     val surfaceSupported = isKitSurfaceSupported()
     val runtimeShaderSupported = isKitRuntimeShaderSupported()
-    val glassSupported = surfaceSupported && backdrop != null
+    val glassSupported = surfaceSupported && backdrop != null && io.github.suqi8.coui.kmp.blur.isBlurEnabled()
     val renderer = remember(glassSupported) {
         if (glassSupported) runCatching { CouiFloatingRenderer.standalone() }.getOrNull() else null
     }

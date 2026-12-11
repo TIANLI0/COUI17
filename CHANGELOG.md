@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Synced Costben/coui17 through `9f7059fa`. Toolbar keys and sheets keep the COUI press
+  springs and use solid fills without halos when blur is disabled. The app bar can record
+  its material for controls to reuse while retaining the platform renderer when eligible.
+  Rebased patches 0006, 0016, 0025 and 0026.
+
 - Confirmations press with a filled capsule: `ConfirmDialog`, `FormDialog` and a `ChoiceDialog`
   with a confirm button fill their confirming action with the accent, and
   `ConfirmDialog(destructive = true)` fills it red (patch 0031, `WindowAlertDialog(filledDangerButton)`,

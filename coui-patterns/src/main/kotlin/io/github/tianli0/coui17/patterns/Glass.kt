@@ -263,6 +263,7 @@ fun Modifier.glassHeader(containerColor: Color, holdFraction: Float): Modifier {
  */
 @Composable
 fun Modifier.floatingHalo(shape: Shape): Modifier {
+    if (!isBlurEnabled()) return this
     val dark = COUITheme.colorScheme.background.luminance() < 0.5f
     val shadow = remember(dark) {
         Shadow(

@@ -25,8 +25,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import io.github.suqi8.coui.kmp.blur.Backdrop
+import io.github.suqi8.coui.kmp.blur.InternalCouiBlurApi
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.isBlurEnabled
+import io.github.suqi8.coui.kmp.blur.isLayeredBackdrop
+import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import kotlin.math.roundToInt
 
 /**
@@ -155,11 +158,22 @@ fun StickyTwoRowBarUnderlay(
     val statusBarTop = with(LocalDensity.current) {
         WindowInsets.statusBars.getTop(this).toDp()
     }
+    val externalRecorder = LocalAppBarMaterialRecorder.current
+    val effectivePlatformRenderer = platformRenderer && externalRecorder == null
     CompositionLocalProvider(
         LocalEdgeToEdge provides true,
         LocalScrollToTopController provides null,
+        LocalAppBarMaterialRecorder provides null,
     ) {
-        Box(modifier) {
+        Box(
+            modifier = modifier.then(
+                if (externalRecorder != null && isBlurEnabled() && backdrop != null) {
+                    Modifier.layerBackdrop(externalRecorder)
+                } else {
+                    Modifier
+                },
+            ),
+        ) {
             AppBarBlurOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -172,7 +186,7 @@ fun StickyTwoRowBarUnderlay(
                         topLayerAlpha = row2Alpha(),
                     )
                 },
-                platformRenderer = platformRenderer,
+                platformRenderer = effectivePlatformRenderer,
             ) {}
             TwoRowTopAppBar(
                 modifier = twoRowBarModifier.fillMaxWidth(),
@@ -181,7 +195,7 @@ fun StickyTwoRowBarUnderlay(
                 containerColor = containerColor,
                 backdrop = backdrop,
                 scrollFraction = row2Alpha,
-                platformRenderer = platformRenderer,
+                platformRenderer = effectivePlatformRenderer,
                 defaultWindowInsetsPadding = defaultWindowInsetsPadding,
                 secondRow = {
                     Spacer(Modifier.fillMaxWidth().height(secondRowHeight))
@@ -248,11 +262,18 @@ fun StickySegmentTabBarOverlay(
 ) {
     val blurEnabled = isBlurEnabled()
     val effectiveBackdrop = if (blurEnabled) backdrop else null
-    val veiledBackdrop = rememberAppBarVeiledBackdrop(
-        scrollFraction = row2Alpha,
-        containerColor = containerColor,
-        backdrop = effectiveBackdrop,
-    )
+
+    @OptIn(InternalCouiBlurApi::class)
+    val alreadyRecorded = effectiveBackdrop?.isLayeredBackdrop() == true
+    val veiledBackdrop = if (alreadyRecorded) {
+        null
+    } else {
+        rememberAppBarVeiledBackdrop(
+            scrollFraction = row2Alpha,
+            containerColor = containerColor,
+            backdrop = effectiveBackdrop,
+        )
+    }
     val activeBackdrop = if (blurEnabled) (veiledBackdrop ?: effectiveBackdrop) else null
     val glass = activeBackdrop != null
 

@@ -63,6 +63,7 @@ import io.github.suqi8.coui.kmp.blur.BlendColorEntry
 import io.github.suqi8.coui.kmp.blur.BlurBlendMode
 import io.github.suqi8.coui.kmp.blur.BlurColors
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
+import io.github.suqi8.coui.kmp.blur.isBlurEnabled
 import io.github.suqi8.coui.kmp.blur.textureBlur
 import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlin.math.roundToInt
@@ -166,6 +167,15 @@ object GlassChipDefaults {
             lerp(Color(0x16FFFFFF), Color(0x3DFFFFFF), f)
         } else {
             lerp(Color(0x0B000000), Color(0xA3FFFFFF), f)
+        }
+    }
+
+    internal fun solidFill(dark: Boolean, fraction: Float): Color {
+        val f = fraction.coerceIn(0f, 1f)
+        return if (dark) {
+            lerp(Color(0xFF3E3E3E), Color(0xFF5A5A5A), f)
+        } else {
+            lerp(Color(0xFFE3E4E5), Color.White, f)
         }
     }
 
@@ -448,14 +458,18 @@ private fun GlassChipSurface(
     val blurRadius: Dp = remember(density) {
         with(density) { GlassChipDefaults.BlurRadiusPx.toDp() }
     }
+    val blurEnabled = isBlurEnabled()
+    val glass = backdrop != null && blurEnabled
     val colors = remember(dark, fraction) { GlassChipDefaults.blurColors(dark, fraction) }
-    val flatFill = remember(dark, fraction) { GlassChipDefaults.flatFill(dark, fraction) }
+    val flatFill = remember(dark, fraction, blurEnabled) {
+        if (blurEnabled) GlassChipDefaults.flatFill(dark, fraction) else GlassChipDefaults.solidFill(dark, fraction)
+    }
 
     Box(
         modifier = modifier
             .clip(shape)
             .then(
-                if (backdrop != null) {
+                if (glass) {
                     Modifier.textureBlur(
                         backdrop = backdrop,
                         shape = shape,
@@ -468,22 +482,24 @@ private fun GlassChipSurface(
             )
             .drawWithContent {
                 drawContent()
-                // The flat fallback already carries the lift in [GlassChipDefaults.flatFill];
-                // only the blurred chip needs the extra wash on top of [blurColors].
-                val wash =
-                    if (backdrop != null) {
-                        GlassChipDefaults.highlightWash(dark, fraction)
-                    } else {
-                        Color.Transparent
+                if (blurEnabled) {
+                    // The flat fallback already carries the lift in [GlassChipDefaults.flatFill];
+                    // only the blurred chip needs the extra wash on top of [blurColors].
+                    val wash =
+                        if (glass) {
+                            GlassChipDefaults.highlightWash(dark, fraction)
+                        } else {
+                            Color.Transparent
+                        }
+                    if (wash.alpha > 0f) {
+                        drawRoundRect(
+                            color = wash,
+                            size = size,
+                            cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
+                        )
                     }
-                if (wash.alpha > 0f) {
-                    drawRoundRect(
-                        color = wash,
-                        size = size,
-                        cornerRadius = CornerRadius(size.height / 2f, size.height / 2f),
-                    )
+                    drawGlassChipHighlight(fraction, dark)
                 }
-                drawGlassChipHighlight(fraction, dark)
             }
             .then(
                 if (onReselect != null) {

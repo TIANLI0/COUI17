@@ -433,8 +433,12 @@ fun BottomFloatingAccessoryNavigationBar(
                         containerAlpha = BottomFloatingAccessoryNavigationBarDefaults.containerAlpha(isDark),
                         // Both the bar and accessory views request TYPE_FRAMEWORK_CAPSULE_3.
                         // Its native near/far ramps draw a sharp upper line and a weaker lower line.
-                        rimColor = Color.White.copy(alpha = if (isDark) 0.8f else 0.25f),
-                        bottomGlowColor = Color.White.copy(alpha = 66f / 255f),
+                        rimColor = if (backdrop != null && isBlurEnabled()) {
+                            Color.White.copy(alpha = if (isDark) 0.8f else 0.25f)
+                        } else {
+                            null
+                        },
+                        bottomGlowColor = if (isBlurEnabled()) Color.White.copy(alpha = 66f / 255f) else null,
                         rimBottomScale = BottomFloatingNavigationBarDefaults.rimBottomScale(isDark),
                         continuousCurve = true,
                     )
@@ -643,7 +647,7 @@ private fun BottomFloatingAccessoryNavigationBarCapsule(
                             null
                         },
                         rimBottomScale = BottomFloatingNavigationBarDefaults.rimBottomScale(isDark),
-                        bottomGlowColor = BottomFloatingNavigationBarDefaults.CausticColor,
+                        bottomGlowColor = if (isBlurEnabled()) BottomFloatingNavigationBarDefaults.CausticColor else null,
                         continuousCurve = true,
                     )
                 }

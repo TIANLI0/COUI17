@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -665,7 +666,7 @@ private fun BottomFloatingNavigationBarCapsule(
                             null
                         },
                         rimBottomScale = BottomFloatingNavigationBarDefaults.rimBottomScale(isDark),
-                        bottomGlowColor = BottomFloatingNavigationBarDefaults.CausticColor,
+                        bottomGlowColor = if (isBlurEnabled()) BottomFloatingNavigationBarDefaults.CausticColor else null,
                         continuousCurve = true,
                     )
                 }
@@ -917,7 +918,7 @@ private fun BottomFloatingNavigationBarMeltBall(
                             null
                         },
                         rimBottomScale = BottomFloatingNavigationBarDefaults.rimBottomScale(isDark),
-                        bottomGlowColor = BottomFloatingNavigationBarDefaults.CausticColor,
+                        bottomGlowColor = if (isBlurEnabled()) BottomFloatingNavigationBarDefaults.CausticColor else null,
                         continuousCurve = true,
                     )
                 }
@@ -1026,10 +1027,119 @@ fun RowScope.BottomFloatingNavigationBarItem(
     ),
 ) {
     val colorScheme = COUITheme.colorScheme
+    // COUI item label/icon colors: couiColorLabelTertiary / couiColorLabelPrimary /
+    // couiColorLabelPrimaryVariant. Native `COUIBottomFloatingToolbarItemView` updates the label via
+    // ColorStateList immediately, while the icon StateListDrawable cross-fades between normal and
+    // selected drawables (`enterFadeDuration = 200`, `exitFadeDuration = 100`).
+    val unselectedTint = if (!enabled) colorScheme.onSurfaceVariantActions else colorScheme.labelPrimaryVariant
+    val selectedTint = if (!enabled) colorScheme.onSurfaceVariantActions else colorScheme.onSurface
+    val hasDistinctSelectedIcon = selectedIcon != null && selectedIcon != icon
+    val iconSize = if (largeIcon) {
+        BottomFloatingNavigationBarDefaults.LargeIconSize
+    } else {
+        BottomFloatingNavigationBarDefaults.IconSize
+    }
+
+    BottomFloatingNavigationBarItem(
+        selected = selected,
+        onClick = onClick,
+        label = label,
+        modifier = modifier,
+        enabled = enabled,
+        largeIcon = largeIcon,
+        redDot = redDot,
+        overflowMenu = overflowMenu,
+        motionSpec = motionSpec,
+        lightSpec = lightSpec,
+    ) { shownSelected, selectedIconAlpha, unselectedIconAlpha ->
+        if (hasDistinctSelectedIcon) {
+            Image(
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer { alpha = unselectedIconAlpha },
+                imageVector = icon,
+                contentDescription = label,
+                colorFilter = ColorFilter.tint(unselectedTint),
+            )
+            Image(
+                modifier = Modifier
+                    .size(iconSize)
+                    .graphicsLayer { alpha = selectedIconAlpha },
+                imageVector = selectedIcon,
+                contentDescription = null,
+                colorFilter = ColorFilter.tint(selectedTint),
+            )
+        } else {
+            val singleIconTint by animateColorAsState(
+                targetValue = if (shownSelected) selectedTint else unselectedTint,
+                animationSpec = tween(
+                    durationMillis = if (shownSelected) ICON_ENTER_FADE_DURATION_MS else ICON_EXIT_FADE_DURATION_MS,
+                    easing = LinearEasing,
+                ),
+                label = "bottomFloatingSingleIconTint",
+            )
+            Image(
+                modifier = Modifier.size(iconSize),
+                imageVector = icon,
+                contentDescription = label,
+                colorFilter = ColorFilter.tint(singleIconTint),
+            )
+        }
+    }
+}
+
+/**
+ * A [BottomFloatingNavigationBarItem] with a custom composable [icon] slot and optional custom
+ * long-press / anchored popup hooks, suitable for items such as profile avatars that still
+ * participate in [BottomFloatingNavigationBar]'s slide-to-select highlight and commit gesture.
+ *
+ * @param selected Whether the item is selected.
+ * @param onClick The callback when the item is clicked.
+ * @param label The label of the item.
+ * @param modifier The modifier to be applied to the [BottomFloatingNavigationBarItem].
+ * @param enabled Whether the item is enabled.
+ * @param largeIcon Whether to use the 40dp large-icon form
+ *   ([BottomFloatingNavigationBarDefaults.LargeIconSize]) overflowing the item by
+ *   [BottomFloatingNavigationBarDefaults.LargeIconOverflow] instead of the 24dp icon slot.
+ * @param redDot The red dot pinned to the icon's top end corner, or `null` for none.
+ * @param overflowMenu The rows of the long-press overflow menu, usually
+ *   [NavigationPopupMenuItem]s; shown in a [NavigationPopupMenu] anchored to this item when
+ *   [popupContent] is `null` and [onLongClick] is `null`.
+ * @param onLongClick Custom callback invoked on long press. When non-null, it takes precedence over
+ *   opening [overflowMenu] while still suppressing the tap/slide commit for that gesture.
+ * @param motionSpec The touch-motion parameters of the item's own [couiTouchMotion].
+ * @param lightSpec The spotlight preset the item wears while pressed.
+ * @param popupContent Custom popup content composed at the end of the item's root [Box] so popups
+ *   inside it anchor to this item. When non-null, it replaces the default [NavigationPopupMenu]
+ *   created for [overflowMenu].
+ * @param icon Composable icon content receiving the effective slide-aware selection state
+ *   (`shownSelected`) and the native 200ms/100ms crossfade alphas (`selectedAlpha` and
+ *   `unselectedAlpha`).
+ */
+@Composable
+fun RowScope.BottomFloatingNavigationBarItem(
+    selected: Boolean,
+    onClick: () -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    largeIcon: Boolean = false,
+    redDot: BottomFloatingRedDot? = null,
+    overflowMenu: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
+    motionSpec: COUITouchMotionSpec = COUITouchMotionSpec(),
+    lightSpec: SpotLightParams = SpotLightDefaults.opaqueMedium2(
+        COUITheme.colorScheme.background.luminance() < 0.5f,
+    ),
+    popupContent: (@Composable BoxScope.() -> Unit)? = null,
+    icon: @Composable (shownSelected: Boolean, selectedAlpha: Float, unselectedAlpha: Float) -> Unit,
+) {
+    val colorScheme = COUITheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
     val rowState = LocalFloatingCapsuleRowState.current
     val handle = remember { FloatingCapsuleItemHandle() }
     val currentOnClick by rememberUpdatedState(onClick)
+    val currentOnLongClick by rememberUpdatedState(onLongClick)
     SideEffect {
         handle.selected = selected
         handle.enabled = enabled
@@ -1039,22 +1149,9 @@ fun RowScope.BottomFloatingNavigationBarItem(
     val slideTarget = rowState?.slideTarget
     val shownSelected = if (slideTarget != null) slideTarget === handle else selected
 
-    // COUI item label/icon colors: couiColorLabelTertiary / couiColorLabelPrimary /
-    // couiColorLabelPrimaryVariant. Native `COUIBottomFloatingToolbarItemView` updates the label via
-    // ColorStateList immediately, while the icon StateListDrawable cross-fades between normal and
-    // selected drawables (`enterFadeDuration = 200`, `exitFadeDuration = 100`).
     val unselectedTint = if (!enabled) colorScheme.onSurfaceVariantActions else colorScheme.labelPrimaryVariant
     val selectedTint = if (!enabled) colorScheme.onSurfaceVariantActions else colorScheme.onSurface
     val labelTint = if (shownSelected) selectedTint else unselectedTint
-    val hasDistinctSelectedIcon = selectedIcon != null && selectedIcon != icon
-    val singleIconTint by animateColorAsState(
-        targetValue = labelTint,
-        animationSpec = tween(
-            durationMillis = if (shownSelected) ICON_ENTER_FADE_DURATION_MS else ICON_EXIT_FADE_DURATION_MS,
-            easing = LinearEasing,
-        ),
-        label = "bottomFloatingSingleIconTint",
-    )
     val selectedIconAlpha by animateFloatAsState(
         targetValue = if (shownSelected) 1f else 0f,
         animationSpec = tween(
@@ -1076,6 +1173,7 @@ fun RowScope.BottomFloatingNavigationBarItem(
     // item's onLongClick returns true, so the click that ends that same gesture is swallowed —
     // `combinedClickable` already gives exactly that pairing.
     var menuExpanded by remember { mutableStateOf(false) }
+    val hasLongClick = onLongClick != null || overflowMenu != null
 
     val ownerOwnsTouch = LocalFloatingMenuTouchOwner.current
     val itemTouchModifier = if (ownerOwnsTouch) {
@@ -1109,15 +1207,20 @@ fun RowScope.BottomFloatingNavigationBarItem(
                 indication = null,
                 enabled = enabled,
                 role = Role.Tab,
-                onLongClick = if (overflowMenu == null) {
+                onLongClick = if (!hasLongClick) {
                     null
                 } else {
                     {
                         handle.longPressed = true
-                        menuExpanded = true
+                        val longClickHandler = currentOnLongClick
+                        if (longClickHandler != null) {
+                            longClickHandler()
+                        } else {
+                            menuExpanded = true
+                        }
                     }
                 },
-                onClick = onClick,
+                onClick = currentOnClick,
             )
             .semantics { this.selected = shownSelected },
     ) {
@@ -1132,47 +1235,26 @@ fun RowScope.BottomFloatingNavigationBarItem(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Spacer(Modifier.height(BottomFloatingNavigationBarDefaults.IconTopMargin))
+            val iconSize = if (largeIcon) {
+                BottomFloatingNavigationBarDefaults.LargeIconSize
+            } else {
+                BottomFloatingNavigationBarDefaults.IconSize
+            }
             Box(
-                modifier = Modifier.offset(
-                    // layoutNaviLargeIcon draws the icon at -mLargeIconOverflow from the item's top
-                    // edge; the 4dp top margin is already applied by the spacer above.
-                    y = if (largeIcon) {
-                        -(BottomFloatingNavigationBarDefaults.LargeIconOverflow + BottomFloatingNavigationBarDefaults.IconTopMargin)
-                    } else {
-                        0.dp
-                    },
-                ),
+                modifier = Modifier
+                    .defaultMinSize(minWidth = iconSize, minHeight = iconSize)
+                    .offset(
+                        // layoutNaviLargeIcon draws the icon at -mLargeIconOverflow from the item's top
+                        // edge; the 4dp top margin is already applied by the spacer above.
+                        y = if (largeIcon) {
+                            -(BottomFloatingNavigationBarDefaults.LargeIconOverflow + BottomFloatingNavigationBarDefaults.IconTopMargin)
+                        } else {
+                            0.dp
+                        },
+                    ),
+                contentAlignment = Alignment.Center,
             ) {
-                val iconSize = if (largeIcon) {
-                    BottomFloatingNavigationBarDefaults.LargeIconSize
-                } else {
-                    BottomFloatingNavigationBarDefaults.IconSize
-                }
-                if (hasDistinctSelectedIcon) {
-                    Image(
-                        modifier = Modifier
-                            .size(iconSize)
-                            .graphicsLayer { alpha = unselectedIconAlpha },
-                        imageVector = icon,
-                        contentDescription = label,
-                        colorFilter = ColorFilter.tint(unselectedTint),
-                    )
-                    Image(
-                        modifier = Modifier
-                            .size(iconSize)
-                            .graphicsLayer { alpha = selectedIconAlpha },
-                        imageVector = selectedIcon,
-                        contentDescription = null,
-                        colorFilter = ColorFilter.tint(selectedTint),
-                    )
-                } else {
-                    Image(
-                        modifier = Modifier.size(iconSize),
-                        imageVector = icon,
-                        contentDescription = label,
-                        colorFilter = ColorFilter.tint(singleIconTint),
-                    )
-                }
+                icon(shownSelected, selectedIconAlpha, unselectedIconAlpha)
                 if (redDot != null) {
                     BottomFloatingRedDotBadge(
                         redDot = redDot,
@@ -1243,7 +1325,9 @@ fun RowScope.BottomFloatingNavigationBarItem(
                 )
             }
         }
-        if (overflowMenu != null) {
+        if (popupContent != null) {
+            popupContent()
+        } else if (overflowMenu != null) {
             NavigationPopupMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },

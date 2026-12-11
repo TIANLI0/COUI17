@@ -372,7 +372,13 @@ private fun MetaBallSurfaceImpl(
     Box(modifier = modifier) {
         // Both the blur mask and the native material nodes need drawing room outside the resting
         // bar. Reserve paint space without changing the measured size or the caller's coordinates.
-        MetaBallPaintArea(particles = particles, modifier = Modifier.matchParentSize()) { paintedParticles ->
+        MetaBallPaintArea(
+            particles = particles,
+            extension = extension,
+            extensionFactorX = extensionFactorX,
+            extensionFactorY = extensionFactorY,
+            modifier = Modifier.matchParentSize(),
+        ) { paintedParticles ->
             if (bottomGlowColor != null) {
                 MaterialCausticShadow(
                     particles = paintedParticles.map {
@@ -388,8 +394,9 @@ private fun MetaBallSurfaceImpl(
             val drawRim = rimColor != null && rimColor.alpha > 0f
             if (glass) {
                 val glassTint = if (blurColors == null) color.copy(alpha = containerAlpha) else Color.Transparent
-                val glassEdgeModifier = if (drawRim || glassTint.alpha > 0f) {
-                    Modifier.nativeMaterialEdge(
+                val fusedEdgeMask = drawRim || glassTint.alpha > 0f
+                if (fusedEdgeMask) {
+                    val glassEdgeModifier = Modifier.nativeMaterialEdge(
                         particles = paintedParticles,
                         rim = rimColor ?: Color.Transparent,
                         bottomScale = rimBottomScale,
@@ -404,38 +411,47 @@ private fun MetaBallSurfaceImpl(
                         conicCornerWeight = conicCornerWeight,
                         squircleCornerWeight = squircleCornerWeight,
                         plainRim = plainRim,
+                        applyCover = true,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .then(glassEdgeModifier)
+                            .textureBlur(
+                                backdrop = backdrop,
+                                shape = RectangleShape,
+                                blurRadius = blurRadius,
+                                colors = BlurDefaults.blurColors(blendColors = blurColors.orEmpty()),
+                                contentBlendMode = BlendMode.SrcOver,
+                            ),
                     )
                 } else {
-                    Modifier
-                }
-                Box(
-                    modifier = Modifier
-                        .matchParentSize()
-                        .then(glassEdgeModifier)
-                        .textureBlur(
-                            backdrop = backdrop,
-                            shape = RectangleShape,
-                            blurRadius = blurRadius,
-                            colors = BlurDefaults.blurColors(blendColors = blurColors.orEmpty()),
-                            // The blob is this node's content, so DstIn keeps exactly the blur that
-                            // falls inside the merged outline.
-                            contentBlendMode = BlendMode.DstIn,
-                        ),
-                ) {
-                    MetaBallSilhouette(
-                        particles = paintedParticles,
-                        modifier = Modifier.matchParentSize(),
-                        shader = shader,
-                        body = Color.White,
-                        rim = Color.Transparent,
-                        extension = extension,
-                        factorX = extensionFactorX,
-                        factorY = extensionFactorY,
-                        rimBlur = rimBlur,
-                        continuousCurve = continuousCurve,
-                        conicCornerWeight = conicCornerWeight,
-                        squircleCornerWeight = squircleCornerWeight,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .textureBlur(
+                                backdrop = backdrop,
+                                shape = RectangleShape,
+                                blurRadius = blurRadius,
+                                colors = BlurDefaults.blurColors(blendColors = blurColors.orEmpty()),
+                                contentBlendMode = BlendMode.DstIn,
+                            ),
+                    ) {
+                        MetaBallSilhouette(
+                            particles = paintedParticles,
+                            modifier = Modifier.matchParentSize(),
+                            shader = shader,
+                            body = Color.White,
+                            rim = Color.Transparent,
+                            extension = extension,
+                            factorX = extensionFactorX,
+                            factorY = extensionFactorY,
+                            rimBlur = rimBlur,
+                            continuousCurve = continuousCurve,
+                            conicCornerWeight = conicCornerWeight,
+                            squircleCornerWeight = squircleCornerWeight,
+                        )
+                    }
                 }
             } else if (shader != null) {
                 val opaqueEdgeModifier = if (drawRim) {
@@ -495,17 +511,64 @@ private fun MetaBallSurfaceImpl(
 @Composable
 private fun MetaBallPaintArea(
     particles: List<MetaBallParticle>,
+    extension: Dp,
+    extensionFactorX: Float,
+    extensionFactorY: Float,
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.(List<MetaBallParticle>) -> Unit,
 ) {
+    val density = LocalDensity.current
+    val visible = particles.filter { it.alpha > 0.001f && it.width > 0.dp && it.height > 0.dp }
     val outset = 40.dp
-    val outsetPx = with(LocalDensity.current) { outset.roundToPx() }
-    val shifted = particles.map { it.copy(centerX = it.centerX + outset, centerY = it.centerY + outset) }
+    val outsetPx = with(density) { outset.roundToPx() }
+    val leftPx: Int
+    val topPx: Int
+    val fixedWidthPx: Int?
+    val fixedHeightPx: Int?
+    val shifted: List<MetaBallParticle>
+    if (visible.isEmpty()) {
+        leftPx = -outsetPx
+        topPx = -outsetPx
+        fixedWidthPx = null
+        fixedHeightPx = null
+        shifted = particles.map { it.copy(centerX = it.centerX + outset, centerY = it.centerY + outset) }
+    } else {
+        val multi = visible.size > 1
+        val padX = if (multi) extension.value * extensionFactorX + 4f else 4f
+        val padY = if (multi) extension.value * extensionFactorY + 4f else 4f
+        var minLeftDp = Float.POSITIVE_INFINITY
+        var maxRightDp = Float.NEGATIVE_INFINITY
+        var minTopDp = Float.POSITIVE_INFINITY
+        var maxBottomDp = Float.NEGATIVE_INFINITY
+        for (p in visible) {
+            val hw = p.width.value * p.scaleX.coerceAtLeast(0.001f) * 0.5f
+            val hh = p.height.value * p.scaleY.coerceAtLeast(0.001f) * 0.5f
+            val l = p.centerX.value - hw
+            val r = p.centerX.value + hw
+            val t = p.centerY.value - hh
+            val b = p.centerY.value + hh
+            if (l < minLeftDp) minLeftDp = l
+            if (r > maxRightDp) maxRightDp = r
+            if (t < minTopDp) minTopDp = t
+            if (b > maxBottomDp) maxBottomDp = b
+        }
+        leftPx = with(density) { (minLeftDp - padX).dp.roundToPx() }
+        topPx = with(density) { (minTopDp - padY).dp.roundToPx() }
+        val rightPx = with(density) { (maxRightDp + padX).dp.roundToPx() }
+        val bottomPx = with(density) { (maxBottomDp + padY).dp.roundToPx() }
+        fixedWidthPx = (rightPx - leftPx).coerceAtLeast(1)
+        fixedHeightPx = (bottomPx - topPx).coerceAtLeast(1)
+        val placedLeftDp = with(density) { leftPx.toDp() }
+        val placedTopDp = with(density) { topPx.toDp() }
+        shifted = particles.map { it.copy(centerX = it.centerX - placedLeftDp, centerY = it.centerY - placedTopDp) }
+    }
     Layout(modifier = modifier, content = { Box { content(shifted) } }) { measurables, constraints ->
         val width = constraints.maxWidth
         val height = constraints.maxHeight
-        val paint = measurables.single().measure(Constraints.fixed(width + 2 * outsetPx, height + 2 * outsetPx))
-        layout(width, height) { paint.place(-outsetPx, -outsetPx) }
+        val targetW = fixedWidthPx ?: (width + 2 * outsetPx)
+        val targetH = fixedHeightPx ?: (height + 2 * outsetPx)
+        val paint = measurables.single().measure(Constraints.fixed(targetW, targetH))
+        layout(width, height) { paint.place(leftPx, topPx) }
     }
 }
 
@@ -1094,6 +1157,7 @@ internal val META_BALL_NATIVE_EDGE_SHADER = META_BALL_SHADER.substringBefore("ha
 uniform shader child;
 uniform float4 in_tint;
 uniform float in_plainRim;
+uniform float in_applyCover;
 """ + NATIVE_MATERIAL_EDGE_BLEND + META_BALL_SHADER.substringAfter("$META_BALL_EDGE_OWNER_DISPATCH").substringBefore("    // TYPE_FRAMEWORK_CAPSULE_3") + """
     half4 inputColor = child.eval(xy);
     if (inputColor.a <= 0.000001) return inputColor;
@@ -1101,28 +1165,19 @@ uniform float in_plainRim;
     half3 materialColor = mix(rawColor, half3(in_tint.rgb), half(in_tint.a));
     float bottomWeight = localPos.y > 0.0 ? in_rimBottom : 1.0;
     float lineAlpha = couiOwnerEdgeAlpha(float2(localPos.x, -localPos.y), nearestHalf, d, owner) * bottomWeight;
+    half maskA = in_applyCover > 0.5 ? inputColor.a * half(cover) : inputColor.a;
     half3 result;
     if (in_plainRim > 0.5) {
-        // The view-level stroke (ShadowStroke) composites the line colour itself; blendEdge's
-        // 2 * improvedColor doubles a dark fill instead of reaching the line colour.
-        //
-        // ShadowStroke paints the line as a layer of its own *over* the already composited body:
-        // out = bodyOverPage * (1 - lineA) + line * lineA. Returning a single layer whose alpha is
-        // the body alpha instead applies the body's own transparency to the line as well, so a
-        // #CC262626 body attenuated the rim by its 0.8 alpha and the capsule's top edge read 65
-        // where the system reads 72. Blend in premultiplied space with an outer alpha that keeps
-        // both coverage terms, so the result is identical for an opaque and a translucent body:
-        // outPremul = bodyPremul * (1 - lineA) + line * lineA, outA = bodyA + lineA * (1 - bodyA).
-        // The view stroke belongs to the fade too: a member the caller is fading out (the cancel
-        // capsule, whose view alpha the system animates) must not keep a full-strength rim.
         half lineA = half(clamp(lineAlpha * opacity, 0.0, 1.0));
-        half bodyA = inputColor.a;
+        if (in_applyCover > 0.5) {
+            lineA *= half(cover);
+        }
+        half bodyA = maskA;
         half outA = bodyA + lineA * (1.0 - bodyA);
         half3 outPremul = materialColor * bodyA * (1.0 - lineA) + half3(in_rim.rgb) * lineA;
         return half4(outPremul, outA);
     }
     result = couiNativeEdgeBlend(materialColor, rawColor, half3(in_rim.rgb), lineAlpha);
-    // The child already carries silhouette coverage and member alpha: never apply them twice.
-    return half4(result * inputColor.a, inputColor.a);
+    return half4(result * maskA, maskA);
 }
 """

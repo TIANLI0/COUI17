@@ -17,3 +17,14 @@ internal expect fun makeAlphaImageBitmap(size: Int, alphaBytes: ByteArray): Imag
  * pixel instead of a hand-written 4-tap. Per-platform: Compose's `ImageShader` factory has no sampling param.
  */
 internal expect fun makeLinearShader(image: ImageBitmap): Shader
+
+/**
+ * Whether [squircleClip] / [squircleSurface] should mask corners through a
+ * `CompositingStrategy.Offscreen` + `BlendMode.DstIn` runtime shader pass.
+ *
+ * True on Android HWUI (which caches Offscreen RenderNodes across scroll frames). False on Skiko /
+ * iOS Metal, where `CompositingStrategy.Offscreen` allocates a fresh `saveLayer` render target on
+ * every draw and every `LayerBackdrop` replay — using [SquircleShape] clipping avoids ~16–32 extra
+ * Metal render passes per scroll frame while preserving the exact Lp superellipse geometry.
+ */
+internal expect val useOffscreenSquircleShaderMask: Boolean

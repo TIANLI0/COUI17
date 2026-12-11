@@ -496,15 +496,18 @@ internal fun DialogContent(
         // transparent, so the panel is blur + two tints with no opaque fill. Below Android 13 — or
         // with no backdrop — it falls back to the flat squircle fill.
         .then(dialogSurface)
-        // The material edge must sit inside the surface so its rim paints over the fill. ColorOS 17
-        // gives every dialog panel the same rim, so it is drawn here rather than by each caller;
-        // `edgeModifier` stays as the per-call extension point.
-        .materialShadowEdge(
-            stroke = DialogDefaults.stroke(),
-            cornerWeight = cornerWeight,
-            cornerRadius = resolvedCornerRadius,
-            edgeStyle = GradientStrokeStyle.EDGE_STYLE_2,
-            shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
+        .then(
+            if (isBlurEnabled()) {
+                Modifier.materialShadowEdge(
+                    stroke = DialogDefaults.stroke(),
+                    cornerWeight = cornerWeight,
+                    cornerRadius = resolvedCornerRadius,
+                    edgeStyle = GradientStrokeStyle.EDGE_STYLE_2,
+                    shadowStyle = InnerShadowStyle.SHADOW_STYLE_0,
+                )
+            } else {
+                Modifier
+            },
         )
         .then(edgeModifier)
 

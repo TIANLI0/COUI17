@@ -151,7 +151,11 @@ fun InputView(
     Column(modifier = modifier.then(rememberImeBringIntoViewModifier(isFocused))) {
         Column(
             modifier = Modifier
-                .squircleBackground(color = colors.cardColor, cornerRadius = cornerRadius)
+                .squircleBackground(
+                    color = colors.cardColor,
+                    cornerRadius = cornerRadius,
+                    weight = CardDefaults.GroupWeight,
+                )
                 .padding(horizontal = InputViewDefaults.ContentPadding),
         ) {
             if (hasTitle) {
@@ -254,8 +258,8 @@ private fun MultiInputViewCount(
 
 /** Contains default values used by [InputView]. */
 object InputViewDefaults {
-    /** The corner radius of the card (COUI couiRoundCornerM = coui_round_corner_m). */
-    val CornerRadius = 12.dp
+    /** The corner radius of the card (ColorOS 17 standard group card radius: 24dp). */
+    val CornerRadius = CardDefaults.GroupCornerRadius
 
     /**
      * The horizontal content padding inside the card (COUI coui_single_input_card_view.xml

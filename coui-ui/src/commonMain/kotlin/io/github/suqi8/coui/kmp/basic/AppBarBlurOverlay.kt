@@ -40,11 +40,17 @@ import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.BackdropEffectScope
 import io.github.suqi8.coui.kmp.blur.DelegatingBackdrop
 import io.github.suqi8.coui.kmp.blur.InternalCouiBlurApi
+import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.ProgressiveBlur
 import io.github.suqi8.coui.kmp.blur.isBlurEnabled
+import io.github.suqi8.coui.kmp.blur.layerBackdrop
 import io.github.suqi8.coui.kmp.blur.progressiveTextureBlur
+import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayeredBackdrop
+import io.github.suqi8.coui.kmp.blur.unwrapLayerBackdrop
 import io.github.suqi8.coui.kmp.kit.backdrop.CouiBackdrop
+import io.github.suqi8.coui.kmp.kit.effect.preferFastAnimatingFloatingSurfaces
 import io.github.suqi8.coui.kmp.kit.topappbar.CouiTopAppBarDefaults
 import io.github.suqi8.coui.kmp.kit.topappbar.LocalCouiToolbarBackdrop
 import io.github.suqi8.coui.kmp.kit.topappbar.LocalCouiToolbarSampleBlurRadius
@@ -563,6 +569,26 @@ fun rememberAppBarVeiledBackdrop(
     }
 }
 
+/**
+ * Optional external [LayerBackdrop] into which an enclosing [AppBarBlurOverlay] or
+ * [TwoRowTopAppBar] records its rendered material layer in a single pass.
+ *
+ * Use this for split top bars whose glass controls (e.g. a top-layer title row, search button, or
+ * fused segment tabs) sit as siblings outside [AppBarBlurOverlay] / [TwoRowTopAppBar]: wrap the
+ * underlay in [ProvideAppBarMaterialRecorder], then pass
+ * `rememberLayeredBackdrop(parent = pageBackdrop, overlay = recorder)` to the sibling controls.
+ */
+@Composable
+fun ProvideAppBarMaterialRecorder(
+    recorder: LayerBackdrop?,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalAppBarMaterialRecorder provides recorder, content = content)
+}
+
+internal val LocalAppBarMaterialRecorder = compositionLocalOf<LayerBackdrop?> { null }
+
+@OptIn(InternalCouiBlurApi::class)
 @Composable
 internal fun AppBarMaterialLayout(
     materialEnabled: Boolean,
@@ -576,9 +602,11 @@ internal fun AppBarMaterialLayout(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
+    val externalRecorder = LocalAppBarMaterialRecorder.current
+    val fastGlass = LocalTransitionFastGlass.current
     val blurEnabled = materialEnabled && isBlurEnabled()
     val usePlatform = shouldUsePlatformAppBarMaterial(
-        platformRenderer = platformRenderer,
+        platformRenderer = platformRenderer && externalRecorder == null,
         platformLocalEnabled = LocalPlatformAppBarMaterialEnabled.current,
         squircleClippedHost = LocalSquircleClippedHost.current,
         blurEnabled = blurEnabled,
@@ -597,7 +625,27 @@ internal fun AppBarMaterialLayout(
     val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
     val gradientColor = resolveAppBarGradientColor(containerColor, isDarkTheme)
     val currentActiveFraction = rememberUpdatedState(activeFraction)
-    val veiledBackdrop = if (blurBackdrop != null) {
+    val recordComposeMaterial = !fastGlass && blurBackdrop != null && native == null &&
+        (!preferFastAnimatingFloatingSurfaces || externalRecorder != null)
+    val upstreamLayer = if (recordComposeMaterial) blurBackdrop.unwrapLayerBackdrop() else null
+    val recordedMaterialLayer = if (recordComposeMaterial) {
+        externalRecorder ?: if (upstreamLayer != null) {
+            rememberLayerBackdrop(upstream = upstreamLayer)
+        } else {
+            rememberLayerBackdrop()
+        }
+    } else {
+        null
+    }
+    val recordedBackdrop = if (recordedMaterialLayer != null && backdrop != null) {
+        rememberLayeredBackdrop(parent = backdrop, overlay = recordedMaterialLayer)
+    } else {
+        null
+    }
+
+    // Fallback synthetic veil when the platform window-surface blur renderer is active (cannot be
+    // captured into a Compose GraphicsLayer).
+    val veiledBackdrop = if (recordedBackdrop == null && blurBackdrop != null) {
         remember(blurBackdrop, gradientColor, isDarkTheme, materialRamp.alphaMidFraction) {
             AppBarVeiledBackdrop(
                 upstreamBackdrop = blurBackdrop,
@@ -610,12 +658,13 @@ internal fun AppBarMaterialLayout(
     } else {
         null
     }
-    val veiledCouiBackdrop = remember(veiledBackdrop, density) {
-        veiledBackdrop?.let { CouiBackdrop(it, density) }
+    val childBackdrop = recordedBackdrop ?: veiledBackdrop
+    val childCouiBackdrop = remember(childBackdrop, density) {
+        childBackdrop?.let { CouiBackdrop(it, density) }
     }
-    val effectiveBackdrop = veiledBackdrop ?: LocalBackdrop.current
-    val effectiveCouiToolbarBackdrop = veiledCouiBackdrop ?: LocalCouiToolbarBackdrop.current
-    val effectiveSampleBlurRadius = if (veiledCouiBackdrop != null) {
+    val effectiveBackdrop = childBackdrop ?: LocalBackdrop.current
+    val effectiveCouiToolbarBackdrop = childCouiBackdrop ?: LocalCouiToolbarBackdrop.current
+    val effectiveSampleBlurRadius = if (childCouiBackdrop != null) {
         with(density) { CouiTopAppBarDefaults.referenceBlurRadius.toPx() }
     } else {
         LocalCouiToolbarSampleBlurRadius.current
@@ -630,6 +679,7 @@ internal fun AppBarMaterialLayout(
                     scrollFraction = scrollFraction,
                     native = native,
                     materialRamp = materialRamp,
+                    recordTo = recordedMaterialLayer,
                 )
             }
             CompositionLocalProvider(
@@ -679,6 +729,7 @@ private fun AppBarMaterial(
     scrollFraction: () -> Float,
     native: AppBarBackdropRenderer?,
     materialRamp: AppBarMaterialRamp,
+    recordTo: LayerBackdrop?,
 ) {
     val density = LocalDensity.current
     val fastGlass = LocalTransitionFastGlass.current
@@ -721,6 +772,16 @@ private fun AppBarMaterial(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(if (recordTo != null) Modifier.layerBackdrop(recordTo) else Modifier)
+            .drawWithContent {
+                // Keep the blur node attached and its RenderEffects warm at scrollFraction == 0,
+                // while skipping the offscreen progressive-blur draw work when completely invisible.
+                // Evaluated before graphicsLayer so scrollFraction changes always invalidate an
+                // enclosing LayerBackdrop recorder as well.
+                if (scrollFraction() > 0.001f) {
+                    drawContent()
+                }
+            }
             .graphicsLayer {
                 alpha = scrollFraction().coerceIn(0f, 1f)
                 // The alpha must be grouped, the way the native overlay's View.setAlpha is. The
@@ -729,13 +790,6 @@ private fun AppBarMaterial(
                 // material at full strength and the 30dp fade-in was a one-frame pop. The offscreen
                 // buffer only exists while the material is translucent.
                 compositingStrategy = CompositingStrategy.Auto
-            }
-            .drawWithContent {
-                // Keep the blur node attached and its RenderEffects warm at scrollFraction == 0,
-                // while skipping the offscreen progressive-blur draw work when completely invisible.
-                if (scrollFraction() > 0.001f) {
-                    drawContent()
-                }
             }
             .then(effect),
     )

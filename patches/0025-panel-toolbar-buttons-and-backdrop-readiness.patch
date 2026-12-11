@@ -85,7 +85,7 @@ index 89bccded..90180970 100644
                  role = role,
                  onClick = { currentOnClick?.invoke() },
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt
-index 29d79516..de453c3b 100644
+index db51fd14..a935b0cd 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt
 @@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.draggable
@@ -409,7 +409,7 @@ index 29d79516..de453c3b 100644
      ) {
          Box(
              modifier = Modifier
-@@ -1685,106 +1721,157 @@ fun SheetCloseCapsule(
+@@ -1685,112 +1721,157 @@ fun SheetCloseCapsule(
      }
  }
  
@@ -529,7 +529,7 @@ index 29d79516..de453c3b 100644
 -                                clipPath(capsule, ClipOp.Difference) { this@drawWithContent.drawContent() }
 +    val surfaceChain = Modifier
 +        .then(
-+            if (haloAlpha > 0f) {
++            if (blurActive && haloAlpha > 0f) {
 +                if (haloShader != null) {
 +                    Modifier.ditheredHalo(haloShader, halo, continuousCurve = isCapsule && squircleEnabled)
 +                } else {
@@ -555,8 +555,22 @@ index 29d79516..de453c3b 100644
 +                        }
 +                        .dropShadow(buttonShape, halo)
                  }
--                .materialShadowEdgeBySize(
--                    stroke = BottomSheetDefaults.ToolbarButtonStroke,
+-                .then(
+-                    if (isBlurEnabled()) {
+-                        Modifier.materialShadowEdgeBySize(
+-                            stroke = BottomSheetDefaults.ToolbarButtonStroke,
+-                            cornerWeightFor = { width, height ->
+-                                if (squircleEnabled) {
+-                                    capsuleRimCornerWeight(width, height, height / 2f, squircleEnabled = true)
+-                                } else {
+-                                    MaterialShadowEdgeDefaults.CapsuleCornerWeight
+-                                }
+-                            },
+-                            edgeStyle = GradientStrokeStyle.EDGE_STYLE_1,
+-                            shadowStyle = InnerShadowStyle.SHADOW_STYLE_1,
+-                        )
+-                    } else {
+-                        Modifier
 +            } else {
 +                Modifier
 +            },
@@ -572,18 +586,15 @@ index 29d79516..de453c3b 100644
 +            if (blurActive) {
 +                Modifier.materialShadowEdgeBySize(
 +                    stroke = stroke,
-                     cornerWeightFor = { width, height ->
--                        if (squircleEnabled) {
++                    cornerWeightFor = { width, height ->
 +                        if (!isCapsule) {
 +                            2f
 +                        } else if (squircleEnabled) {
-                             capsuleRimCornerWeight(width, height, height / 2f, squircleEnabled = true)
-                         } else {
-                             MaterialShadowEdgeDefaults.CapsuleCornerWeight
-                         }
++                            capsuleRimCornerWeight(width, height, height / 2f, squircleEnabled = true)
++                        } else {
++                            MaterialShadowEdgeDefaults.CapsuleCornerWeight
++                        }
                      },
--                    edgeStyle = GradientStrokeStyle.EDGE_STYLE_1,
--                    shadowStyle = InnerShadowStyle.SHADOW_STYLE_1,
 +                    edgeStyle = if (isCapsule) GradientStrokeStyle.EDGE_STYLE_0 else GradientStrokeStyle.EDGE_STYLE_1,
 +                    shadowStyle = if (isCapsule) InnerShadowStyle.SHADOW_STYLE_0 else InnerShadowStyle.SHADOW_STYLE_1,
                  )
@@ -617,7 +628,7 @@ index 29d79516..de453c3b 100644
 +                consumeDrag = false,
 +                shape = buttonShape,
 +                lightParams = SpotLightDefaults.opaqueSmall2(isDark),
-+                lightEnabled = enabled,
++                lightEnabled = enabled && blurActive,
 +                surface = surfaceChain,
 +            )
 +            .then(

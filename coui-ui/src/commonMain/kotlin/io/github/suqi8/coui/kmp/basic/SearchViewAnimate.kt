@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import io.github.suqi8.coui.kmp.blur.Backdrop
 import io.github.suqi8.coui.kmp.blur.BlendColorEntry
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
+import io.github.suqi8.coui.kmp.blur.isBlurEnabled
 import io.github.suqi8.coui.kmp.icon.COUIIcons
 import io.github.suqi8.coui.kmp.icon.basic.Close
 import io.github.suqi8.coui.kmp.icon.basic.Search
@@ -595,8 +596,8 @@ object SearchViewAnimateDefaults {
      */
     @Composable
     fun colors(
-        background: Color = SearchViewAnimateSelectorNormal(),
-        pressedBackground: Color = SearchViewAnimateSelectorPressed(),
+        background: Color = searchViewAnimateSelectorNormal(),
+        pressedBackground: Color = searchViewAnimateSelectorPressed(),
         dividerColor: Color = COUITheme.colorScheme.dividerLine,
         hintColor: Color = SearchViewAnimateHintColor(),
         inputTextColor: Color = SearchViewAnimateInputTextColor(),
@@ -677,11 +678,23 @@ private fun argbLerp(start: Color, end: Color, fraction: Float): Color = Color(
 
 /** coui_search_view_selector_color_normal in light themes (#14000000). */
 @Composable
-private fun SearchViewAnimateSelectorNormal(): Color = if (COUITheme.colorScheme.background.luminance() < 0.5f) SEARCH_VIEW_ANIMATE_NORMAL_DARK else SEARCH_VIEW_ANIMATE_NORMAL_LIGHT
+private fun searchViewAnimateSelectorNormal(): Color {
+    val isDark = COUITheme.colorScheme.background.luminance() < 0.5f
+    if (!isBlurEnabled()) {
+        return if (isDark) SEARCH_VIEW_ANIMATE_SOLID_NORMAL_DARK else SEARCH_VIEW_ANIMATE_SOLID_NORMAL_LIGHT
+    }
+    return if (isDark) SEARCH_VIEW_ANIMATE_NORMAL_DARK else SEARCH_VIEW_ANIMATE_NORMAL_LIGHT
+}
 
 /** coui_search_view_selector_color_pressed in light themes (#1e000000). */
 @Composable
-private fun SearchViewAnimateSelectorPressed(): Color = if (COUITheme.colorScheme.background.luminance() < 0.5f) SEARCH_VIEW_ANIMATE_PRESSED_DARK else SEARCH_VIEW_ANIMATE_PRESSED_LIGHT
+private fun searchViewAnimateSelectorPressed(): Color {
+    val isDark = COUITheme.colorScheme.background.luminance() < 0.5f
+    if (!isBlurEnabled()) {
+        return if (isDark) SEARCH_VIEW_ANIMATE_SOLID_PRESSED_DARK else SEARCH_VIEW_ANIMATE_SOLID_PRESSED_LIGHT
+    }
+    return if (isDark) SEARCH_VIEW_ANIMATE_PRESSED_DARK else SEARCH_VIEW_ANIMATE_PRESSED_LIGHT
+}
 
 /**
  * `normalHintColor`: the light style points at `coui_search_view_hint_color_selector`, which resolves
@@ -714,6 +727,11 @@ private val SEARCH_VIEW_ANIMATE_PRESSED_DARK = Color(0x33FFFFFF)
 
 /** coui_search_view_selector_color_pressed #1e000000. */
 private val SEARCH_VIEW_ANIMATE_PRESSED_LIGHT = Color(0x1E000000)
+
+private val SEARCH_VIEW_ANIMATE_SOLID_NORMAL_DARK = Color(0xFF262626)
+private val SEARCH_VIEW_ANIMATE_SOLID_NORMAL_LIGHT = Color(0xFFE3E4E5)
+private val SEARCH_VIEW_ANIMATE_SOLID_PRESSED_DARK = Color(0xFF333333)
+private val SEARCH_VIEW_ANIMATE_SOLID_PRESSED_LIGHT = Color(0xFFD6D7D8)
 
 /** coui_search_view_hint_color_dark #33ffffff. */
 private val SEARCH_VIEW_ANIMATE_HINT_DARK = Color(0x33FFFFFF)

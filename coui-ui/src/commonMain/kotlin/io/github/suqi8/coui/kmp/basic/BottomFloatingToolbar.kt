@@ -269,7 +269,8 @@ fun BottomFloatingToolbarGroup(
 
     // COUIBottomFloatingToolbarMenuView.setRenderEffect / updateSmoothRoundPath: the blur sits under
     // the edge, and both fill the capsule's own silhouette.
-    val blurSurface = if (backdrop != null && isBlurEnabled()) {
+    val blurEnabled = isBlurEnabled()
+    val blurSurface = if (backdrop != null && blurEnabled) {
         Modifier.textureBlur(
             backdrop = backdrop,
             shape = shape,
@@ -285,7 +286,7 @@ fun BottomFloatingToolbarGroup(
         // The lift rides the press transform so it stays under the capsule. updateOuterShadow gives
         // the capsule either the system's caustic shadow or the level 2 shadow, never both.
         if (capsuleWidthPx > 0) {
-            if (systemCaustic) {
+            if (systemCaustic && blurEnabled) {
                 MaterialCausticShadow(
                     particles = listOf(
                         CausticShadowParticle(
@@ -327,23 +328,27 @@ fun BottomFloatingToolbarGroup(
                     shape = shape,
                     lightParams = SpotLightDefaults.circleParams1(isDark),
                     motionState = touchState,
-                    surface = blurSurface
-                        // materialShadowEdge returns a bare fallback when the platform rejects
-                        // runtime shaders, so the surface is handed back as its own fallback.
-                        // The rim follows native computeMaterialCornerWeight: 2.0 when the visible
-                        // item count is one (SingleItemCornerWeight), otherwise capsuleRimCornerWeight.
-                        .materialShadowEdgeBySize(
-                            stroke = stroke,
-                            cornerWeightFor = { width, height ->
-                                if (itemCount[0] == 1) {
-                                    MaterialShadowEdgeDefaults.SingleItemCornerWeight
-                                } else {
-                                    capsuleRimCornerWeight(width, height, cornerRadiusPx, squircleEnabled)
-                                }
-                            },
-                            cornerRadius = cornerRadius,
-                            fallback = blurSurface,
-                        ),
+                    surface = if (blurEnabled) {
+                        blurSurface
+                            // materialShadowEdge returns a bare fallback when the platform rejects
+                            // runtime shaders, so the surface is handed back as its own fallback.
+                            // The rim follows native computeMaterialCornerWeight: 2.0 when the visible
+                            // item count is one (SingleItemCornerWeight), otherwise capsuleRimCornerWeight.
+                            .materialShadowEdgeBySize(
+                                stroke = stroke,
+                                cornerWeightFor = { width, height ->
+                                    if (itemCount[0] == 1) {
+                                        MaterialShadowEdgeDefaults.SingleItemCornerWeight
+                                    } else {
+                                        capsuleRimCornerWeight(width, height, cornerRadiusPx, squircleEnabled)
+                                    }
+                                },
+                                cornerRadius = cornerRadius,
+                                fallback = blurSurface,
+                            )
+                    } else {
+                        blurSurface
+                    },
                 ),
         ) { measurables, constraints ->
             itemCount[0] = measurables.size

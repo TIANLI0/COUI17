@@ -27,10 +27,26 @@ val COUIIcons.Solid.NavHome: ImageVector
 private val _navHome: ImageVector by lazy {
     solidVector(
         name = "Solid.NavHome",
-        path = "M2.2,11.2C2.2,9.55 2.78,8.75 4.05,7.68L10.05,2.66C11.18,1.72 12.82,1.72 13.95,2.66" +
-            "L19.95,7.68C21.22,8.75 21.8,9.55 21.8,11.2V17.65C21.8,20.35 20.35,21.8 17.65,21.8" +
-            "H15.3V16.65C15.3,14.83 13.82,13.35 12,13.35C10.18,13.35 8.7,14.83 8.7,16.65" +
-            "V21.8H6.35C3.65,21.8 2.2,20.35 2.2,17.65V11.2Z",
+        path = "M2.4,11.2C2.4,9.55 2.98,8.75 4.22,7.7L10.1,2.78C11.2,1.85 12.8,1.85 13.9,2.78" +
+            "L19.78,7.7C21.02,8.75 21.6,9.55 21.6,11.2V17.6C21.6,20.25 20.2,21.65 17.55,21.65" +
+            "H15.2V16.65C15.2,14.88 13.77,13.45 12,13.45C10.23,13.45 8.8,14.88 8.8,16.65" +
+            "V21.65H6.45C3.8,21.65 2.4,20.25 2.4,17.6Z",
+    )
+}
+
+/** Bottom navigation Follow selected state (solid dual-person, paired with [io.github.suqi8.coui.kmp.icon.line.NavFollow]). */
+val COUIIcons.Solid.NavFollow: ImageVector
+    get() = _navFollow
+
+private val _navFollow: ImageVector by lazy {
+    solidVector(
+        name = "Solid.NavFollow",
+        path = circlePath(9.2f, 7.6f, 3.65f) +
+            "M2.6,18.85C2.6,15.15 5.4,13.15 9.2,13.15C13.0,13.15 15.8,15.15 15.8,18.85" +
+            "C15.8,20.35 14.85,21.3 13.2,21.3H5.2C3.55,21.3 2.6,20.35 2.6,18.85Z" +
+            circlePath(16.9f, 8.75f, 2.75f) +
+            "M15.9,13.4C19.1,13.65 21.4,15.35 21.4,18.35C21.4,19.7 20.5,20.6 19.0,20.6" +
+            "H17.2C17.6,19.95 17.85,19.15 17.85,18.2C17.85,16.15 17.1,14.55 15.9,13.4Z",
     )
 }
 
@@ -58,10 +74,10 @@ private val _navMe: ImageVector by lazy {
     dualToneVector(
         name = "Solid.NavMe",
         layers = listOf(
-            VectorLayer(path = circlePath(12f, 7.2f, 4.1f)),
+            VectorLayer(path = circlePath(12f, 7.2f, 4.0f)),
             VectorLayer(
-                path = "M3.4,18.7C3.4,15.0 7.0,13.0 12,13.0C17.0,13.0 20.6,15.0 20.6,18.7" +
-                    "C20.6,20.5 19.4,21.7 17.3,21.7H6.7C4.6,21.7 3.4,20.5 3.4,18.7Z",
+                path = "M3.5,18.75C3.5,15.1 7.05,13.1 12,13.1C16.95,13.1 20.5,15.1 20.5,18.75" +
+                    "C20.5,20.45 19.35,21.6 17.3,21.6H6.7C4.65,21.6 3.5,20.45 3.5,18.75Z",
             ),
         ),
     )
@@ -162,6 +178,20 @@ private val _bookmarkFill: ImageVector by lazy {
         curveTo(4.4f, 4.3f, 5.1f, 3.6f, 6.2f, 3.6f)
         close()
     }
+}
+
+/** Solid thumb-up icon with cuff wall at 8.6f (paired with [io.github.suqi8.coui.kmp.icon.line.ThumbUp]). */
+val COUIIcons.Solid.ThumbUp: ImageVector
+    get() = _thumbUp
+
+private val _thumbUp: ImageVector by lazy {
+    solidVector(
+        name = "Solid.ThumbUp",
+        path = "M5.5,9.7H8.6V19.9H5.5C4.65,19.9 4.0,19.25 4.0,18.4V11.2C4.0,10.35 4.65,9.7 5.5,9.7Z" +
+            "M11.55,4.35C11.95,3.65 12.85,3.45 13.55,3.85C14.18,4.22 14.48,4.95 14.25,5.68" +
+            "L13.4,9.15H18.0C19.45,9.15 20.45,10.35 20.15,11.78L18.9,17.95" +
+            "C18.6,19.12 17.6,19.9 16.4,19.9H8.6V10.5Z",
+    )
 }
 
 // ============================================================================
