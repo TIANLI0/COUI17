@@ -92,6 +92,9 @@ fun RowScope.DropdownArrowEndAction(
  *   [DropdownDefaults.LongPressTimeoutMillis] of holding without leaving the row. The cascading
  *   layer supplies its own action for a submenu trigger. Defaults to [DropdownItem.onLongClick];
  *   `null` leaves the row without a long press, so its tap behaviour is unchanged.
+ * @param indicator Custom content replacing the trailing check/arrow indicator, for example a
+ *   checkbox at the end of the row. The content is placed in the existing indicator slot and does
+ *   not receive row clicks.
  */
 @Composable
 fun DropdownImpl(
@@ -110,6 +113,7 @@ fun DropdownImpl(
     groupKey: Any? = null,
     role: Role = if (hasSubmenu) Role.Button else Role.RadioButton,
     onLongClick: (() -> Unit)? = item.onLongClick,
+    indicator: (@Composable () -> Unit)? = null,
 ) {
     val additionalTopPadding =
         if (!dialogMode && isFirst) {
@@ -242,7 +246,14 @@ fun DropdownImpl(
             Box(HintCellModifier, contentAlignment = Alignment.Center) { hint() }
         }
 
-        if (hasSubmenu) {
+        if (indicator != null) {
+            Box(
+                modifier = if (hint != null) HintedCheckIconModifier else CheckIconBaseModifier,
+                contentAlignment = Alignment.Center,
+            ) {
+                indicator()
+            }
+        } else if (hasSubmenu) {
             // COUI tints the expandable indicator via the status-icon selector
             // (coui_popup_list_window_item_status_icon_tint_selector: couiColorLabelTertiary default,
             // couiColorLabelTheme while expanded). The chevron is intentionally static —
@@ -282,6 +293,92 @@ fun DropdownImpl(
  */
 val LocalDropdownCheckIcon = staticCompositionLocalOf<ImageVector?> { null }
 
+/** Binary-compatibility bridge for the primary [DropdownImpl] overload without an indicator. */
+@Suppress("DEPRECATION")
+@Deprecated(
+    message = "Migrated to the overload that adds indicator.",
+    level = DeprecationLevel.HIDDEN,
+)
+@Composable
+fun DropdownImpl(
+    item: DropdownItem,
+    optionSize: Int,
+    isSelected: Boolean,
+    index: Int,
+    modifier: Modifier = Modifier,
+    dropdownColors: DropdownColors = DropdownDefaults.dropdownColors(),
+    enabled: Boolean = item.enabled,
+    dialogMode: Boolean = false,
+    hasSubmenu: Boolean = false,
+    isFirst: Boolean = index == 0,
+    isLast: Boolean = index == optionSize - 1,
+    onSelectedIndexChange: (Int) -> Unit = {},
+    groupKey: Any? = null,
+    role: Role = if (hasSubmenu) Role.Button else Role.RadioButton,
+    onLongClick: (() -> Unit)? = item.onLongClick,
+) {
+    DropdownImpl(
+        item = item,
+        optionSize = optionSize,
+        isSelected = isSelected,
+        index = index,
+        modifier = modifier,
+        dropdownColors = dropdownColors,
+        enabled = enabled,
+        dialogMode = dialogMode,
+        hasSubmenu = hasSubmenu,
+        isFirst = isFirst,
+        isLast = isLast,
+        onSelectedIndexChange = onSelectedIndexChange,
+        groupKey = groupKey,
+        role = role,
+        onLongClick = onLongClick,
+        indicator = null,
+    )
+}
+
+@Composable
+fun DropdownImpl(
+    item: DropdownItem,
+    optionSize: Int,
+    isSelected: Boolean,
+    index: Int,
+    dropdownColors: DropdownColors = DropdownDefaults.dropdownColors(),
+    enabled: Boolean = item.enabled,
+    dialogMode: Boolean = false,
+    hasSubmenu: Boolean = false,
+    isFirst: Boolean = index == 0,
+    isLast: Boolean = index == optionSize - 1,
+    onSelectedIndexChange: (Int) -> Unit,
+    indicator: (@Composable () -> Unit)? = null,
+) {
+    DropdownImpl(
+        item = item,
+        optionSize = optionSize,
+        isSelected = isSelected,
+        index = index,
+        // `modifier`, `groupKey` and `role` exist only on the primary overload; passing them pins this
+        // forward to the primary instead of re-selecting this same overload (which would recurse).
+        modifier = Modifier,
+        dropdownColors = dropdownColors,
+        enabled = enabled,
+        dialogMode = dialogMode,
+        hasSubmenu = hasSubmenu,
+        isFirst = isFirst,
+        isLast = isLast,
+        onSelectedIndexChange = onSelectedIndexChange,
+        groupKey = null,
+        role = if (hasSubmenu) Role.Button else Role.RadioButton,
+        indicator = indicator,
+    )
+}
+
+/** Binary-compatibility bridge for the [DropdownImpl] overload without a custom indicator. */
+@Suppress("DEPRECATION")
+@Deprecated(
+    message = "Migrated to the overload that adds indicator.",
+    level = DeprecationLevel.HIDDEN,
+)
 @Composable
 fun DropdownImpl(
     item: DropdownItem,
@@ -301,9 +398,6 @@ fun DropdownImpl(
         optionSize = optionSize,
         isSelected = isSelected,
         index = index,
-        // `modifier`, `groupKey` and `role` exist only on the primary overload; passing them pins this
-        // forward to the primary instead of re-selecting this same overload (which would recurse).
-        modifier = Modifier,
         dropdownColors = dropdownColors,
         enabled = enabled,
         dialogMode = dialogMode,
@@ -311,8 +405,7 @@ fun DropdownImpl(
         isFirst = isFirst,
         isLast = isLast,
         onSelectedIndexChange = onSelectedIndexChange,
-        groupKey = null,
-        role = if (hasSubmenu) Role.Button else Role.RadioButton,
+        indicator = null,
     )
 }
 
@@ -355,6 +448,7 @@ fun DropdownImpl(
         groupKey = groupKey,
         role = role,
         onLongClick = item.onLongClick,
+        indicator = null,
     )
 }
 

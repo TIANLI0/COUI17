@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.suqi8.coui.kmp.kit.effect.createBackdropBlurRenderEffect
@@ -371,9 +372,26 @@ internal fun calculateCardExpandBackdropDownscale(blurRadiusPx: Float): Float = 
     else -> 1.0f
 }
 
+private class CardExpandMpsBackdropState {
+    var tiers: BackdropBlurTiers? = null
+    var sourceWidth: Int = 0
+    var sourceHeight: Int = 0
+    var maxBlurRadiusPx: Float = 0f
+
+    fun clear() {
+        tiers = null
+        sourceWidth = 0
+        sourceHeight = 0
+        maxBlurRadiusPx = 0f
+    }
+}
+
 /**
- * Downscaled offscreen `GraphicsLayer` blur path used on Android API 31+ so fullscreen backdrop
- * blur renders into a 0.5x/0.25x buffer instead of blurring the full-resolution viewport.
+ * Offscreen backdrop blur path used on Android API 31+ and Skiko/Darwin:
+ * - On Apple Darwin (iOS/macOS), captures the underlying content once into three hardware
+ *   MetalPerformanceShaders Gaussian blur tiers (`0.22`, `0.52`, `1.0`) and crossfades between
+ *   them per frame at 120fps without re-blurring on Skiko.
+ * - On Android and other Skiko targets, renders into a 0.5x/0.25x offscreen `GraphicsLayer`.
  */
 @Composable
 internal fun Modifier.cardExpandDownscaledBackdrop(
@@ -385,8 +403,11 @@ internal fun Modifier.cardExpandDownscaledBackdrop(
     scrimMaxAlpha: Float,
 ): Modifier {
     val blurLayer = rememberGraphicsLayer()
+    val mpsState = remember { CardExpandMpsBackdropState() }
+    val frozenHolder = LocalFrozenSnapshotHolder.current
     return drawWithContent {
         if (!active()) {
+            mpsState.clear()
             if (!blurLayer.isReleased && blurLayer.renderEffect != null) {
                 blurLayer.renderEffect = null
             }
@@ -407,7 +428,108 @@ internal fun Modifier.cardExpandDownscaledBackdrop(
             size.width >= 1f &&
             size.height >= 1f
 
-        if (canRecordDownscaled) {
+        var drewMpsTiers = false
+        if (canRecordDownscaled && !couiUsesNativeOffscreenLayerCache) {
+            val srcW = size.width.roundToInt().coerceAtLeast(1)
+            val srcH = size.height.roundToInt().coerceAtLeast(1)
+            val needsCapture = mpsState.tiers == null ||
+                mpsState.sourceWidth != srcW ||
+                mpsState.sourceHeight != srcH ||
+                mpsState.maxBlurRadiusPx != maxBlurRadiusPx
+            if (needsCapture) {
+                if (blurLayer.renderEffect != null) {
+                    blurLayer.renderEffect = null
+                }
+                blurLayer.setRectOutline(Offset.Zero, Size(srcW.toFloat(), srcH.toFloat()))
+                blurLayer.clip = true
+                blurLayer.record(size = IntSize(srcW, srcH)) {
+                    this@drawWithContent.drawContent()
+                }
+                val captured = couiCaptureBlurredBackdropTiers(
+                    sourceLayer = blurLayer,
+                    maxBlurRadiusPx = maxBlurRadiusPx,
+                    sourceBitmap = frozenHolder?.bitmap,
+                )
+                if (captured != null) {
+                    mpsState.tiers = captured
+                    mpsState.sourceWidth = srcW
+                    mpsState.sourceHeight = srcH
+                    mpsState.maxBlurRadiusPx = maxBlurRadiusPx
+                } else {
+                    mpsState.clear()
+                }
+            }
+            val tiers = mpsState.tiers
+            if (tiers != null) {
+                val dstSize = IntSize(srcW, srcH)
+                withTransform({
+                    if (backdropScale != 1f) {
+                        scale(scaleX = backdropScale, scaleY = backdropScale, pivot = center)
+                    }
+                }) {
+                    when {
+                        p < BACKDROP_LIGHT_PIVOT -> {
+                            this@drawWithContent.drawContent()
+                            val lightAlpha = (p / BACKDROP_LIGHT_PIVOT).coerceIn(0f, 1f)
+                            if (lightAlpha > 0.005f) {
+                                drawImage(
+                                    image = tiers.light,
+                                    dstOffset = IntOffset.Zero,
+                                    dstSize = dstSize,
+                                    alpha = lightAlpha,
+                                )
+                            }
+                        }
+
+                        p < BACKDROP_MID_PIVOT -> {
+                            val midAlpha =
+                                ((p - BACKDROP_LIGHT_PIVOT) / (BACKDROP_MID_PIVOT - BACKDROP_LIGHT_PIVOT))
+                                    .coerceIn(0f, 1f)
+                            if (midAlpha < 0.99f) {
+                                drawImage(
+                                    image = tiers.light,
+                                    dstOffset = IntOffset.Zero,
+                                    dstSize = dstSize,
+                                    alpha = 1f,
+                                )
+                            }
+                            if (midAlpha > 0.005f) {
+                                drawImage(
+                                    image = tiers.mid,
+                                    dstOffset = IntOffset.Zero,
+                                    dstSize = dstSize,
+                                    alpha = midAlpha,
+                                )
+                            }
+                        }
+
+                        else -> {
+                            val heavyAlpha =
+                                ((p - BACKDROP_MID_PIVOT) / (1f - BACKDROP_MID_PIVOT)).coerceIn(0f, 1f)
+                            if (heavyAlpha < 0.99f) {
+                                drawImage(
+                                    image = tiers.mid,
+                                    dstOffset = IntOffset.Zero,
+                                    dstSize = dstSize,
+                                    alpha = 1f,
+                                )
+                            }
+                            if (heavyAlpha > 0.005f) {
+                                drawImage(
+                                    image = tiers.heavy,
+                                    dstOffset = IntOffset.Zero,
+                                    dstSize = dstSize,
+                                    alpha = heavyAlpha,
+                                )
+                            }
+                        }
+                    }
+                }
+                drewMpsTiers = true
+            }
+        }
+
+        if (!drewMpsTiers && canRecordDownscaled) {
             val downscale = calculateCardExpandBackdropDownscale(blurRadiusPx)
             val scaledW = (size.width * downscale).roundToInt().coerceAtLeast(1)
             val scaledH = (size.height * downscale).roundToInt().coerceAtLeast(1)
@@ -440,7 +562,7 @@ internal fun Modifier.cardExpandDownscaledBackdrop(
             }) {
                 drawLayer(blurLayer)
             }
-        } else {
+        } else if (!drewMpsTiers) {
             if (!blurLayer.isReleased && blurLayer.renderEffect != null) {
                 blurLayer.renderEffect = null
             }

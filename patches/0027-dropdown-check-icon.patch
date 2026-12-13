@@ -31,6 +31,6 @@ index 75c36d2..2095c98 100644
 + */
 +val LocalDropdownCheckIcon = staticCompositionLocalOf<ImageVector?> { null }
 +
- @Composable
- fun DropdownImpl(
-     item: DropdownItem,
+ /** Binary-compatibility bridge for the primary [DropdownImpl] overload without an indicator. */
+ @Suppress("DEPRECATION")
+ @Deprecated(
