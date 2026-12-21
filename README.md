@@ -2,7 +2,7 @@
 
 ColorOS 17 风格的 Jetpack Compose 组件库（Android）。超椭圆圆角、毛玻璃材质、按压光效、弹性动效，全部用 Compose 绘制，不依赖 OPPO 的私有 SDK。
 
-[English](README.en.md) · [设计规范](docs/DESIGN.md) · [组件目录](docs/COMPONENTS.md) · [上游关系](UPSTREAM.md)
+[English](README.en.md) · [设计规范](docs/DESIGN.md) · [组件目录](docs/COMPONENTS.md) · [上游关系](UPSTREAM.md) · [♥ 赞助开发者](https://tianli-shop.fourthwall.com/)
 
 ## 模块
 

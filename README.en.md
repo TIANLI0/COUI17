@@ -2,7 +2,7 @@
 
 A ColorOS 17 styled Jetpack Compose component library for Android: squircle corners, frosted glass, press light and spring motion, all drawn in Compose with no private OPPO SDK.
 
-[简体中文](README.md) · [Design rules](docs/DESIGN.md) · [Component catalog](docs/COMPONENTS.md) · [Upstream](UPSTREAM.md)
+[简体中文](README.md) · [Design rules](docs/DESIGN.md) · [Component catalog](docs/COMPONENTS.md) · [Upstream](UPSTREAM.md) · [♥ Sponsor](https://tianli-shop.fourthwall.com/)
 
 ## Modules
 
