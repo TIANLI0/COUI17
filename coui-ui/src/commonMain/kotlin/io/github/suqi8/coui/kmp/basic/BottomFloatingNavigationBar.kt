@@ -223,6 +223,114 @@ fun BottomFloatingNavigationBar(
     }
 }
 
+/**
+ * A standalone floating glass capsule wearing the exact same frosted material, rim highlight, and
+ * caustic shadow as [BottomFloatingNavigationBar], without constraining children to equal tab slots.
+ *
+ * @param modifier The modifier to be applied to the capsule container.
+ * @param containerColor The opaque fill of the capsule when there is no [backdrop] to blur.
+ * @param backdrop The content blurred behind the capsule, defaulting to [LocalBackdrop]. `null`
+ *   keeps the capsule opaque.
+ * @param cornerRadius Corner radius of the capsule silhouette.
+ * @param shadow The shadow the capsule casts, or `null` for none.
+ * @param content The composable content placed inside the capsule.
+ */
+@Composable
+fun BottomFloatingCapsule(
+    modifier: Modifier = Modifier,
+    containerColor: Color = COUITheme.colorScheme.bar,
+    backdrop: Backdrop? = LocalBackdrop.current,
+    cornerRadius: Dp = BottomFloatingNavigationBarDefaults.CornerRadius,
+    shadow: Shadow? = BottomFloatingNavigationBarDefaults.BarShadow,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val density = LocalDensity.current
+    val squircleEnabled = isSquircleEnabled()
+    val shape = remember(cornerRadius, squircleEnabled) {
+        CapsuleOutlineShape(cornerRadius = cornerRadius, squircleEnabled = squircleEnabled)
+    }
+    val isDark = COUITheme.colorScheme.background.luminance() < 0.5f
+    val usePlatform = LocalPlatformBottomBarMaterialEnabled.current && LocalBlurEnabled.current
+    val platform = if (usePlatform) rememberPlatformBottomBarBackdropRenderer() else null
+    val systemCaustic = rememberPlatformCausticShadowRenderer() != null
+    val liftShadow = shadow.takeUnless {
+        platform?.drawsOwnShadow == true ||
+            (systemCaustic && it == BottomFloatingNavigationBarDefaults.BarShadow)
+    }
+    var capsuleSizePx by remember { mutableStateOf(IntSize.Zero) }
+
+    Box(
+        modifier = modifier.onSizeChanged { capsuleSizePx = it },
+        contentAlignment = Alignment.Center,
+    ) {
+        if (liftShadow != null && capsuleSizePx.width > 0 && capsuleSizePx.height > 0) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .dropShadow(shape = shape, shadow = liftShadow),
+            )
+        }
+        if (platform != null) {
+            platform.CapsuleMaterial(
+                isDark = isDark,
+                modifier = Modifier.matchParentSize(),
+            )
+        } else {
+            val widthDp = with(density) { capsuleSizePx.width.toDp() }
+            val heightDp = with(density) { capsuleSizePx.height.toDp() }
+            MetaBallSurface(
+                particles = if (capsuleSizePx.width > 0 && capsuleSizePx.height > 0) {
+                    listOf(
+                        MetaBallParticle(
+                            centerX = widthDp / 2,
+                            centerY = heightDp / 2,
+                            width = widthDp,
+                            height = heightDp,
+                            scaleX = 1f,
+                            scaleY = 1f,
+                            cornerRadius = cornerRadius,
+                        ),
+                    )
+                } else {
+                    emptyList()
+                },
+                modifier = Modifier.matchParentSize(),
+                color = containerColor,
+                backdrop = backdrop,
+                blurColors = BottomFloatingNavigationBarDefaults.blurColors(isDark),
+                blurRadius = BottomFloatingNavigationBarDefaults.blurRadius(),
+                rimColor = if (backdrop != null && isBlurEnabled()) {
+                    Color.White.copy(
+                        alpha = if (isDark) {
+                            BottomFloatingNavigationBarDefaults.RIM_ALPHA_DARK
+                        } else {
+                            BottomFloatingNavigationBarDefaults.RIM_ALPHA_LIGHT
+                        },
+                    )
+                } else {
+                    null
+                },
+                rimBottomScale = BottomFloatingNavigationBarDefaults.rimBottomScale(isDark),
+                bottomGlowColor = if (isBlurEnabled()) BottomFloatingNavigationBarDefaults.CausticColor else null,
+                continuousCurve = true,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .then(
+                    if (platform != null && !platform.drawsOwnStroke) {
+                        Modifier.glassRim(shape, isDark)
+                    } else {
+                        Modifier
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+            content = content,
+        )
+    }
+}
+
 /** Binary-compatibility bridge for the overload that predates `shadow`. */
 @Deprecated(
     message = "Migrated to the overload that adds a shadow parameter.",

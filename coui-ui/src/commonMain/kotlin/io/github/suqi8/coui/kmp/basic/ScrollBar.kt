@@ -2,18 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.suqi8.coui.kmp.basic
 
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.gestures.scrollBy
-import androidx.compose.foundation.hoverable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridItemInfo
@@ -36,11 +32,24 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.node.DelegatingNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.PointerInputModifierNode
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastRoundToInt
 import io.github.suqi8.coui.kmp.interfaces.ExperimentalScrollBarApi
@@ -48,8 +57,10 @@ import io.github.suqi8.coui.kmp.theme.COUITheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -126,7 +137,8 @@ data class ScrollBarColors(
  * @param colors The colors of the scrollbar.
  * @param thumbWidth The width of the thumb.
  * @param cornerRadius The corner radius. [Dp.Unspecified] defaults to half of [thumbWidth].
- * @param thumbMinLength The minimum length of the thumb.
+ * @param thumbMinLength The minimum length of the thumb rect; the visible thumb is drawn inside it,
+ *   [ScrollBarDefaults.ThumbMarginStart] from its start and [ScrollBarDefaults.ThumbMarginEnd] from its end.
  * @param endPadding The padding from the end edge.
  */
 @ExperimentalScrollBarApi
@@ -166,7 +178,8 @@ fun VerticalScrollBar(
  * @param colors The colors of the scrollbar.
  * @param thumbWidth The width of the thumb.
  * @param cornerRadius The corner radius. [Dp.Unspecified] defaults to half of [thumbWidth].
- * @param thumbMinLength The minimum length of the thumb.
+ * @param thumbMinLength The minimum length of the thumb rect; the visible thumb is drawn inside it,
+ *   [ScrollBarDefaults.ThumbMarginStart] from its start and [ScrollBarDefaults.ThumbMarginEnd] from its end.
  * @param endPadding The padding from the end edge.
  */
 @ExperimentalScrollBarApi
@@ -196,17 +209,51 @@ fun HorizontalScrollBar(
     )
 }
 
+/**
+ * Default values of the COUI 17 scrollbar (`COUIScrollBar`).
+ *
+ * The thumb is a `ThumbMinLength`-or-longer rect riding the full track; it is drawn inset by
+ * [ThumbMarginStart] / [ThumbMarginEnd] along the track (COUI `coui_scrollbar_margin_top` /
+ * `_bottom`) and by [EndPadding] (pressed: [DragEndPadding]) across it, so the visible thumb is
+ * [ThumbWidth] (pressed: [DragThumbWidth]) wide and at least 24dp long. It appears at once when
+ * the content scrolls, stays for [FadeDelayMillis] after the last scroll and then fades out
+ * linearly over [FadeDurationMillis].
+ */
 @ExperimentalScrollBarApi
 object ScrollBarDefaults {
+    /** The visible thumb width: the 14dp `coui_scrollbar_wight` rect minus two 5.5dp insets. */
     val ThumbWidth: Dp = 3.dp
+
+    /** The padding from the end edge (COUI coui_scrollbar_drawable_default_inset). */
     val EndPadding: Dp = 5.5.dp
+
+    /** The minimum length of the thumb rect, margins included (COUI coui_scrollbar_min_height). */
     val ThumbMinLength: Dp = 48.dp
+
+    /** The inset of the visible thumb from the start of its rect (COUI coui_scrollbar_margin_top). */
+    val ThumbMarginStart: Dp = 8.dp
+
+    /** The inset of the visible thumb from the end of its rect (COUI coui_scrollbar_margin_bottom). */
+    val ThumbMarginEnd: Dp = 16.dp
+
     val CornerRadius: Dp = Dp.Unspecified
 
-    /** COUI `COUIScrollBar.SCROLLER_FADE_TIMEOUT`: 2000ms after the scroll stops. */
+    /** How long the thumb stays after the last scroll or drag (COUIScrollBar.SCROLLER_FADE_TIMEOUT). */
     val FadeDelayMillis = 2000
-    val FadeDurationMillis = 500
-    val TouchTargetWidth: Dp = 48.dp
+
+    /**
+     * How long the thumb stays when the scrollbar first appears: `initialAwakenScrollBars` waits
+     * four times the platform scroll default delay (4 x 300ms).
+     */
+    val InitialFadeDelayMillis = 1200
+
+    /** The linear fade-out (ViewConfiguration.getScrollBarFadeDuration, 250ms on AOSP). */
+    val FadeDurationMillis = 250
+
+    /** The width of the strip that can start a thumb drag (COUI coui_scrollbar_wight). */
+    val TouchTargetWidth: Dp = 14.dp
+
+    /** The visible thumb width while dragged: the 14dp rect minus two 4dp pressed insets. */
     val DragThumbWidth: Dp = 6.dp
 
     /**
@@ -214,11 +261,11 @@ object ScrollBarDefaults {
      */
     val DragEndPadding: Dp = 4.dp
 
-    /** COUI `coui_scrollbar_color` is #29000000 / #40ffffff: 0x29 = 41/255. */
-    val ThumbAlpha = 0.16f
-    val DragThumbAlpha = 0.3f
-    val DragAnimationDurationMillis = 150
-
+    /**
+     * Creates [ScrollBarColors]. A [Color.Unspecified] thumb resolves to `COUITheme.colorScheme.controls`
+     * (#29000000 / #40FFFFFF, the same values as COUI `coui_scrollbar_color`), used both at rest and
+     * while dragged.
+     */
     fun scrollBarColors(
         thumbColor: Color = Color.Unspecified,
         trackColor: Color = Color.Unspecified,
@@ -243,84 +290,63 @@ private fun ScrollBar(
     endPadding: Dp = ScrollBarDefaults.EndPadding,
 ) {
     val density = LocalDensity.current
-    val baseThumbColor = if (colors.thumbColor != Color.Unspecified) colors.thumbColor else COUITheme.colorScheme.onSurface
+    // COUIScrollBar puts the vertical thumb on the left in RTL (mIsRTL).
+    val rtl = isVertical && LocalLayoutDirection.current == LayoutDirection.Rtl
+    // COUI draws the normal and the pressed thumb in the same coui_scrollbar_color.
+    val thumbColor = colors.thumbColor.takeOrElse { COUITheme.colorScheme.controls }
 
     val minThumbPx = with(density) { thumbMinLength.toPx() }
     val coroutineScope = rememberCoroutineScope()
 
-    val beforeTrackPaddingPx = with(density) {
-        if (isVertical) {
-            trackPadding.calculateTopPadding()
-                .toPx()
-        } else {
-            trackPadding.calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).toPx()
-        }
-    }
-    val afterTrackPaddingPx = with(density) {
-        if (isVertical) {
-            trackPadding.calculateBottomPadding()
-                .toPx()
-        } else {
-            trackPadding.calculateRightPadding(androidx.compose.ui.unit.LayoutDirection.Ltr).toPx()
-        }
-    }
-    val totalTrackPaddingPx = beforeTrackPaddingPx + afterTrackPaddingPx
-
-    var containerSize by remember { mutableIntStateOf(0) }
-
     val sliderAdapter = remember(adapter, minThumbPx, reverseLayout, isVertical, coroutineScope) {
         SliderAdapter(adapter, 0, minThumbPx, reverseLayout, isVertical, coroutineScope)
     }
-    LaunchedEffect(containerSize, totalTrackPaddingPx) {
-        sliderAdapter.trackSize = (containerSize - totalTrackPaddingPx.fastRoundToInt()).coerceAtLeast(0)
+    // The track padding is read while measuring, not here: a Scaffold content padding follows the
+    // top bar, so reading it in composition would recompose the bar on every collapsing frame.
+    val onMeasured: (containerSize: Int) -> Unit = { containerSize ->
+        with(density) {
+            val before = if (isVertical) trackPadding.calculateTopPadding() else trackPadding.calculateLeftPadding(LayoutDirection.Ltr)
+            val after = if (isVertical) trackPadding.calculateBottomPadding() else trackPadding.calculateRightPadding(LayoutDirection.Ltr)
+            // Only written here: reading them back would subscribe the measure pass to its own writes.
+            val paddingPx = before.toPx() + after.toPx()
+            sliderAdapter.trackStartPx = before.toPx()
+            sliderAdapter.trackPaddingPx = paddingPx
+            sliderAdapter.trackSize = (containerSize - paddingPx.fastRoundToInt()).coerceAtLeast(0)
+        }
     }
 
-    val interactionSource = remember { MutableInteractionSource() }
-    val isHovered by interactionSource.collectIsHoveredAsState()
+    // A mouse over the thumb strip (not the whole bar, which may span the content).
+    var isHovered by remember { mutableStateOf(false) }
     var opacity by remember { mutableFloatStateOf(0f) }
     var isDragging by remember { mutableStateOf(false) }
-    var hideJob by remember { mutableStateOf<Job?>(null) }
     val isHighlighted = isHovered || isDragging
+    val fadeOut = remember { ScrollBarFadeOut(coroutineScope) { opacity = it } }
 
-    val highlightAnimSpec = tween<Float>(ScrollBarDefaults.DragAnimationDurationMillis)
-    val animatedThumbWidthPx by animateFloatAsState(
-        targetValue = with(density) { if (isHighlighted) ScrollBarDefaults.DragThumbWidth.toPx() else thumbWidth.toPx() },
-        animationSpec = highlightAnimSpec,
-    )
-    // COUI expands the pressed thumb symmetrically: the end inset shrinks from
-    // coui_scrollbar_drawable_default_inset (5.5dp) to coui_scrollbar_drawable_pressed_inset (4dp).
+    // COUI swaps the StateListDrawable state, so the pressed thumb widens (and its end inset
+    // shrinks from 5.5dp to 4dp) at once, without an enter or exit animation.
     val dragEndPaddingRaw = endPadding - (ScrollBarDefaults.EndPadding - ScrollBarDefaults.DragEndPadding)
     val dragEndPadding = if (dragEndPaddingRaw < 0.dp) 0.dp else dragEndPaddingRaw
-    val animatedEndPaddingPx by animateFloatAsState(
-        targetValue = with(density) { if (isHighlighted) dragEndPadding.toPx() else endPadding.toPx() },
-        animationSpec = highlightAnimSpec,
-    )
-    val defaultAlpha = if (colors.thumbColor != Color.Unspecified) colors.thumbColor.alpha else ScrollBarDefaults.ThumbAlpha
-    val highlightAlpha = if (colors.thumbColor != Color.Unspecified) colors.thumbColor.alpha else ScrollBarDefaults.DragThumbAlpha
-    val animatedThumbAlpha by animateFloatAsState(
-        targetValue = if (isHighlighted) highlightAlpha else defaultAlpha,
-        animationSpec = highlightAnimSpec,
-    )
+    val currentThumbWidth = if (isHighlighted) ScrollBarDefaults.DragThumbWidth else thumbWidth
+    val currentEndPadding = if (isHighlighted) dragEndPadding else endPadding
 
-    var displayedThumbLength by remember { mutableFloatStateOf(0f) }
-    var thumbLengthAnimJob by remember { mutableStateOf<Job?>(null) }
+    // COUIScrollBar.onAttachedToWindow: the scrollbar flashes once when it appears.
+    LaunchedEffect(sliderAdapter) {
+        snapshotFlow { sliderAdapter.trackSize > 0 && sliderAdapter.thumbSize < sliderAdapter.trackSize }
+            .first { it }
+        if (!isHighlighted) {
+            opacity = 1f
+            fadeOut.schedule(ScrollBarDefaults.InitialFadeDelayMillis)
+        }
+    }
 
     LaunchedEffect(isHighlighted) {
         if (isHighlighted) {
-            hideJob?.cancel()
+            // Dragging keeps the thumb fully opaque and cancels the pending fade.
+            fadeOut.cancel()
             opacity = 1f
         } else if (opacity > 0f) {
-            hideJob?.cancel()
-            hideJob = coroutineScope.launch {
-                delay(ScrollBarDefaults.FadeDelayMillis.toLong())
-                animate(
-                    initialValue = 1f,
-                    targetValue = 0f,
-                    animationSpec = tween(ScrollBarDefaults.FadeDurationMillis),
-                ) { value, _ ->
-                    opacity = value
-                }
-            }
+            // On release COUI calls awakenScrollBars(), restarting the 2000ms timeout.
+            fadeOut.schedule(ScrollBarDefaults.FadeDelayMillis)
         }
     }
 
@@ -328,33 +354,22 @@ private fun ScrollBar(
         snapshotFlow { adapter.scrollOffset }
             .drop(1)
             .collect {
+                // Showing is instant: the scroll cache goes straight to ON with alpha 255.
                 opacity = 1f
-                if (!isHighlighted) {
-                    hideJob?.cancel()
-                    hideJob = coroutineScope.launch {
-                        delay(ScrollBarDefaults.FadeDelayMillis.toLong())
-                        animate(
-                            initialValue = 1f,
-                            targetValue = 0f,
-                            animationSpec = tween(ScrollBarDefaults.FadeDurationMillis),
-                        ) { value, _ ->
-                            opacity = value
-                        }
-                    }
-                }
+                if (!isHighlighted) fadeOut.schedule(ScrollBarDefaults.FadeDelayMillis)
             }
     }
 
     val measurePolicy = if (isVertical) {
         verticalMeasurePolicy(
-            setContainerSize = { containerSize = it },
+            onMeasured = onMeasured,
             density = density,
             endPadding = endPadding,
             thumbWidth = thumbWidth,
         )
     } else {
         horizontalMeasurePolicy(
-            setContainerSize = { containerSize = it },
+            onMeasured = onMeasured,
             density = density,
             endPadding = endPadding,
             thumbWidth = thumbWidth,
@@ -364,57 +379,87 @@ private fun ScrollBar(
     Layout(
         content = {},
         modifier = modifier
-            .hoverable(interactionSource = interactionSource)
-            .pointerInput(isVertical, sliderAdapter, beforeTrackPaddingPx) {
+            // COUIScrollBar lives inside the scrolled view and only takes a touch that lands on the
+            // shown thumb (onInterceptTouchEvent); the content below keeps every other touch.
+            .scrollBarPointerInput(isVertical, sliderAdapter, rtl) {
                 val touchTargetPx = ScrollBarDefaults.TouchTargetWidth.toPx()
+                fun inStrip(position: Offset): Boolean = when {
+                    !isVertical -> position.y >= size.height - touchTargetPx
+                    rtl -> position.x <= touchTargetPx
+                    else -> position.x >= size.width - touchTargetPx
+                }
 
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-
-                    val inStrip = if (isVertical) {
-                        down.position.x >= size.width - touchTargetPx
-                    } else {
-                        down.position.y >= size.height - touchTargetPx
-                    }
-                    if (!inStrip) return@awaitEachGesture
-
-                    val thumbRange = sliderAdapter.thumbPixelRange
-                    val touchPos = if (isVertical) down.position.y else down.position.x
-                    val adjustedTouchPos = touchPos - beforeTrackPaddingPx
-                    if (adjustedTouchPos < thumbRange.first || adjustedTouchPos > thumbRange.last) {
-                        return@awaitEachGesture
-                    }
-
-                    isDragging = true
-                    opacity = 1f
-                    hideJob?.cancel()
-                    down.consume()
-
-                    sliderAdapter.onDragStarted()
-
-                    drag(down.id) { change ->
-                        sliderAdapter.onDragDelta(change.positionChange())
-                        change.consume()
+                coroutineScope {
+                    launch {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                isHovered = event.type != PointerEventType.Exit &&
+                                    event.changes.any { it.type == PointerType.Mouse && inStrip(it.position) }
+                            }
+                        }
                     }
 
-                    isDragging = false
+                    // The Initial pass reaches the bar before the content below it, so a thumb drag
+                    // is consumed before the content can start scrolling with it.
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+
+                        // COUIScrollBar only grabs the thumb while it is shown (scroll cache not OFF).
+                        if (opacity <= 0f || !inStrip(down.position)) return@awaitEachGesture
+
+                        // The hit area is the whole thumb rect, its 8dp / 16dp margins included.
+                        val thumbRange = sliderAdapter.thumbPixelRange
+                        val touchPos = if (isVertical) down.position.y else down.position.x
+                        val adjustedTouchPos = touchPos - sliderAdapter.trackStartPx
+                        if (adjustedTouchPos < thumbRange.first || adjustedTouchPos > thumbRange.last) {
+                            return@awaitEachGesture
+                        }
+
+                        isDragging = true
+                        opacity = 1f
+                        fadeOut.cancel()
+                        down.consume()
+
+                        sliderAdapter.onDragStarted()
+
+                        try {
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Initial)
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    break
+                                }
+                                val delta = change.positionChange()
+                                if (delta != Offset.Zero) sliderAdapter.onDragDelta(delta)
+                                change.consume()
+                            }
+                        } finally {
+                            isDragging = false
+                        }
+                    }
                 }
             }
             .drawBehind {
-                if (containerSize == 0 || opacity <= 0f) return@drawBehind
+                if (opacity <= 0f) return@drawBehind
+                // Also true before the bar is measured, while the track size is still 0.
                 if (sliderAdapter.thumbSize >= sliderAdapter.trackSize) return@drawBehind
+                val beforeTrackPaddingPx = sliderAdapter.trackStartPx
+                val totalTrackPaddingPx = sliderAdapter.trackPaddingPx
 
-                val thumbWidthPx = animatedThumbWidthPx
-                val endPaddingPx = animatedEndPaddingPx
+                val thumbWidthPx = currentThumbWidth.toPx()
+                val endPaddingPx = currentEndPadding.toPx()
                 val cornerRadiusPx = if (cornerRadius == Dp.Unspecified) thumbWidthPx / 2 else cornerRadius.toPx()
                 val cr = CornerRadius(cornerRadiusPx)
+                val thumbX = if (rtl) endPaddingPx else size.width - thumbWidthPx - endPaddingPx
 
                 if (colors.trackColor != Color.Unspecified) {
                     val trackColor = colors.trackColor.copy(alpha = colors.trackColor.alpha * opacity)
                     if (isVertical) {
                         drawRoundRect(
                             color = trackColor,
-                            topLeft = Offset(size.width - thumbWidthPx - endPaddingPx, beforeTrackPaddingPx),
+                            topLeft = Offset(thumbX, beforeTrackPaddingPx),
                             size = Size(thumbWidthPx, size.height - totalTrackPaddingPx),
                             cornerRadius = cr,
                         )
@@ -428,34 +473,20 @@ private fun ScrollBar(
                     }
                 }
 
-                val targetThumbLength = sliderAdapter.thumbSize.toFloat()
-                if (displayedThumbLength == 0f) {
-                    displayedThumbLength = targetThumbLength
-                } else if (abs(targetThumbLength - displayedThumbLength) >= 1f) {
-                    if (thumbLengthAnimJob?.isActive != true) {
-                        val startValue = displayedThumbLength
-                        thumbLengthAnimJob = coroutineScope.launch {
-                            animate(
-                                initialValue = startValue,
-                                targetValue = targetThumbLength,
-                                animationSpec = tween(durationMillis = 150),
-                            ) { value, _ ->
-                                displayedThumbLength = value
-                            }
-                        }
-                    }
-                } else {
-                    displayedThumbLength = targetThumbLength
-                }
-
-                val color = baseThumbColor.copy(alpha = animatedThumbAlpha * opacity)
-                val thumbLength = displayedThumbLength
-                val thumbOffset = beforeTrackPaddingPx + sliderAdapter.position.toFloat()
+                // COUI has no length animation: the rect follows the extent directly, and the
+                // visible thumb sits inside it, 8dp from its start and 16dp from its end.
+                val marginStartPx = ScrollBarDefaults.ThumbMarginStart.toPx()
+                val marginEndPx = ScrollBarDefaults.ThumbMarginEnd.toPx()
+                val rectLength = sliderAdapter.thumbSize.toFloat()
+                val thumbLength = (rectLength - marginStartPx - marginEndPx).coerceAtLeast(0f)
+                if (thumbLength <= 0f) return@drawBehind
+                val thumbOffset = beforeTrackPaddingPx + sliderAdapter.position.toFloat() + marginStartPx
+                val color = thumbColor.copy(alpha = thumbColor.alpha * opacity)
 
                 if (isVertical) {
                     drawRoundRect(
                         color = color,
-                        topLeft = Offset(size.width - thumbWidthPx - endPaddingPx, thumbOffset),
+                        topLeft = Offset(thumbX, thumbOffset),
                         size = Size(thumbWidthPx, thumbLength),
                         cornerRadius = cr,
                     )
@@ -472,42 +503,159 @@ private fun ScrollBar(
     )
 }
 
+/**
+ * The COUIScrollBar fade: after a delay the thumb alpha runs linearly from opaque to transparent
+ * over [ScrollBarDefaults.FadeDurationMillis] (the scroll cache keyframe interpolator).
+ */
+@OptIn(ExperimentalScrollBarApi::class)
+private class ScrollBarFadeOut(
+    private val scope: CoroutineScope,
+    private val setOpacity: (Float) -> Unit,
+) {
+    private var job: Job? = null
+
+    fun schedule(delayMillis: Int) {
+        job?.cancel()
+        job = scope.launch {
+            delay(delayMillis.toLong())
+            animate(
+                initialValue = 1f,
+                targetValue = 0f,
+                animationSpec = tween(ScrollBarDefaults.FadeDurationMillis, easing = LinearEasing),
+            ) { value, _ ->
+                setOpacity(value)
+            }
+        }
+    }
+
+    fun cancel() {
+        job?.cancel()
+        job = null
+    }
+}
+
+// A bar given a wider minimum (Modifier.matchParentSize over the content) fills it and keeps its
+// thumb at the end edge, instead of being centred by the layout at its own strip width.
 private fun verticalMeasurePolicy(
-    setContainerSize: (Int) -> Unit,
+    onMeasured: (containerSize: Int) -> Unit,
     density: androidx.compose.ui.unit.Density,
     endPadding: Dp,
     thumbWidth: Dp,
 ) = androidx.compose.ui.layout.MeasurePolicy { _, constraints ->
-    setContainerSize(constraints.maxHeight)
+    onMeasured(constraints.maxHeight)
     val width = with(density) {
         (thumbWidth + endPadding * 2).roundToPx()
-    }.coerceAtMost(constraints.maxWidth)
+    }.coerceIn(constraints.minWidth, constraints.maxWidth)
     layout(width, constraints.maxHeight) {}
 }
 
 private fun horizontalMeasurePolicy(
-    setContainerSize: (Int) -> Unit,
+    onMeasured: (containerSize: Int) -> Unit,
     density: androidx.compose.ui.unit.Density,
     endPadding: Dp,
     thumbWidth: Dp,
 ) = androidx.compose.ui.layout.MeasurePolicy { _, constraints ->
-    setContainerSize(constraints.maxWidth)
+    onMeasured(constraints.maxWidth)
     val height = with(density) {
         (thumbWidth + endPadding * 2).roundToPx()
-    }.coerceAtMost(constraints.maxHeight)
+    }.coerceIn(constraints.minHeight, constraints.maxHeight)
     layout(constraints.maxWidth, height) {}
+}
+
+/**
+ * A `Modifier.pointerInput` whose events also reach the siblings below the bar. The bar is laid
+ * over the content it scrolls, and Compose stops hit testing at the first sibling with pointer
+ * input, so a plain `pointerInput` would keep every touch in the bar's strip from scrolling the
+ * content. Like `pointerInput`, [block] restarts when a key changes.
+ */
+private fun Modifier.scrollBarPointerInput(
+    key1: Any?,
+    key2: Any?,
+    key3: Any?,
+    block: suspend PointerInputScope.() -> Unit,
+): Modifier = this then ScrollBarPointerInputElement(key1, key2, key3, block)
+
+private class ScrollBarPointerInputElement(
+    private val key1: Any?,
+    private val key2: Any?,
+    private val key3: Any?,
+    private val block: suspend PointerInputScope.() -> Unit,
+) : ModifierNodeElement<ScrollBarPointerInputNode>() {
+    override fun create(): ScrollBarPointerInputNode = ScrollBarPointerInputNode(block)
+
+    override fun update(node: ScrollBarPointerInputNode) {
+        node.update(block)
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ScrollBarPointerInputElement) return false
+        return key1 == other.key1 && key2 == other.key2 && key3 == other.key3
+    }
+
+    override fun hashCode(): Int {
+        var result = key1?.hashCode() ?: 0
+        result = 31 * result + (key2?.hashCode() ?: 0)
+        result = 31 * result + (key3?.hashCode() ?: 0)
+        return result
+    }
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "scrollBarPointerInput"
+        properties["key1"] = key1
+        properties["key2"] = key2
+        properties["key3"] = key3
+    }
+}
+
+private class ScrollBarPointerInputNode(
+    private var block: suspend PointerInputScope.() -> Unit,
+) : DelegatingNode(),
+    PointerInputModifierNode {
+    private val pointerInputNode = delegate(SuspendingPointerInputModifierNode { block(this) })
+
+    fun update(block: suspend PointerInputScope.() -> Unit) {
+        this.block = block
+        pointerInputNode.resetPointerInputHandler()
+    }
+
+    override fun onPointerEvent(pointerEvent: PointerEvent, pass: PointerEventPass, bounds: IntSize) {
+        pointerInputNode.onPointerEvent(pointerEvent, pass, bounds)
+    }
+
+    override fun onCancelPointerInput() {
+        pointerInputNode.onCancelPointerInput()
+    }
+
+    override fun onDensityChange() {
+        pointerInputNode.onDensityChange()
+    }
+
+    override fun onViewConfigurationChange() {
+        pointerInputNode.onViewConfigurationChange()
+    }
+
+    override fun sharePointerInputWithSiblings(): Boolean = true
 }
 
 @OptIn(ExperimentalScrollBarApi::class)
 @Stable
 private class SliderAdapter(
     val adapter: ScrollBarAdapter,
-    var trackSize: Int,
+    trackSize: Int,
     private val minThumbSize: Float,
     private val reverseLayout: Boolean,
     private val isVertical: Boolean,
     private val coroutineScope: CoroutineScope,
 ) {
+    // State-backed so a draw that ran before the track was measured is redone once it is.
+    var trackSize by mutableIntStateOf(trackSize)
+
+    /** The track padding before the thumb's range, in pixels; set when the bar is measured. */
+    var trackStartPx by mutableFloatStateOf(0f)
+
+    /** The track padding before and after the thumb's range together, in pixels. */
+    var trackPaddingPx by mutableFloatStateOf(0f)
 
     private val contentSize get() = adapter.contentSize
 

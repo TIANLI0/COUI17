@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
@@ -62,6 +63,7 @@ fun OverlayListPopup(
     // the user sees behind it — so the call site's backdrop is used only when the host has none.
     // Publishing it unconditionally made every menu opened from a page sample that page's wallpaper
     // layer instead, and a white page frosted into the wallpaper's cyan and yellow.
+    val overlayPopupBackdrop = LocalOverlayPopupBackdrop.current
     val backdrop = LocalBackdrop.current
     // Keep the caller density when the popup is composed in a different host.
     val density = LocalDensity.current
@@ -80,7 +82,10 @@ fun OverlayListPopup(
                 passTouches = passTouches,
             ) {
                 CompositionLocalProvider(LocalDensity provides density) {
-                    PopupBackdrop(hostBackdrop = backdrop) {
+                    PopupBackdrop(
+                        hostBackdrop = backdrop,
+                        overlayBackdrop = overlayPopupBackdrop,
+                    ) {
                         hostContent()
                     }
                 }
@@ -101,18 +106,26 @@ fun OverlayListPopup(
 }
 
 /**
- * Publishes the backdrop a popup should sample: the one the host already provides, falling back to
- * the call site's only when the host has none.
- *
- * The host publishes the layer the whole screen is recorded into, which is what a menu opened over a
- * page must blur. The call site's backdrop is the layer *that page* records, and in an app whose
- * pages keep their background transparent over a wallpaper it carries the wallpaper: the menu then
- * frosts into the wallpaper's colours instead of the page it covers.
+ * Composite backdrop published by an enclosing overlay layer (such as `OverlayBottomSheet`) so
+ * popups opened inside that overlay sample the overlay's own rendered surface and cards rather
+ * than penetrating through to the root Scaffold backdrop behind the overlay.
+ */
+internal val LocalOverlayPopupBackdrop = staticCompositionLocalOf<Backdrop?> { null }
+
+/**
+ * Publishes the backdrop a popup should sample:
+ * 1. [overlayBackdrop] when the popup is opened from inside an enclosing overlay (`BottomSheet`),
+ * 2. the popup host's ambient [LocalBackdrop] (the root screen layer) for normal pages,
+ * 3. [hostBackdrop] from the call site only when neither of the above is present.
  */
 @Composable
-internal fun PopupBackdrop(hostBackdrop: Backdrop?, content: @Composable () -> Unit) {
+internal fun PopupBackdrop(
+    hostBackdrop: Backdrop?,
+    overlayBackdrop: Backdrop? = null,
+    content: @Composable () -> Unit,
+) {
     val ambient = LocalBackdrop.current
-    CompositionLocalProvider(LocalBackdrop provides (ambient ?: hostBackdrop)) {
+    CompositionLocalProvider(LocalBackdrop provides (overlayBackdrop ?: ambient ?: hostBackdrop)) {
         content()
     }
 }

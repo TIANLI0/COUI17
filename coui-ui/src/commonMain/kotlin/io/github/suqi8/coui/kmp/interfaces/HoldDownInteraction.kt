@@ -6,8 +6,9 @@ import androidx.compose.foundation.interaction.Interaction
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.RememberObserver
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,29 +71,34 @@ internal fun HoldDownObserver(
     holdDownState: Boolean,
     interactionSource: MutableInteractionSource,
 ) {
-    val holdDown = remember { mutableStateOf<HoldDown?>(null) }
-    LaunchedEffect(holdDownState, interactionSource) {
-        suspend fun release() {
-            holdDown.value?.let { current ->
-                interactionSource.emit(Release(current))
-                holdDown.value = null
-            }
-        }
-        if (holdDownState) {
-            release()
-            val interaction = HoldDown()
-            holdDown.value = interaction
-            interactionSource.emit(interaction)
-        } else {
-            release()
+    val latch = remember(interactionSource) {
+        InteractionLatch(interactionSource, start = { HoldDown() }, stop = { Release(it) })
+    }
+    if (holdDownState || latch.isOn) SideEffect { latch.set(holdDownState) }
+}
+
+/** Emits a paired interaction only while a state flag is active. */
+internal class InteractionLatch<S : Interaction>(
+    private val interactionSource: MutableInteractionSource,
+    private val start: () -> S,
+    private val stop: (S) -> Interaction,
+) : RememberObserver {
+    private var current: S? = null
+    val isOn: Boolean get() = current != null
+
+    fun set(on: Boolean) {
+        val active = current
+        if (on && active == null) {
+            val interaction = start()
+            current = interaction
+            interactionSource.tryEmit(interaction)
+        } else if (!on && active != null) {
+            current = null
+            interactionSource.tryEmit(stop(active))
         }
     }
-    DisposableEffect(interactionSource) {
-        onDispose {
-            holdDown.value?.let { current ->
-                interactionSource.tryEmit(Release(current))
-            }
-            holdDown.value = null
-        }
-    }
+
+    override fun onRemembered() = Unit
+    override fun onForgotten() = set(false)
+    override fun onAbandoned() = Unit
 }

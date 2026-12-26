@@ -194,6 +194,7 @@ private fun TopAppBarSearchBarImpl(
     LaunchedEffect(expanded) {
         if (expanded) {
             focusPending = true
+            SearchTextMatcher.warmUp()
         } else {
             focusPending = false
             keyboard?.hide()
@@ -221,6 +222,11 @@ private fun TopAppBarSearchBarImpl(
     val useKitSurface = blurEnabled && isKitSurfaceSupported() && isKitSearchBarSupported() && resolvedBackdrop != null
 
     if (scrollBehavior != null) {
+        val barColor = if (gradientColor != Color.Unspecified) {
+            gradientColor
+        } else {
+            COUITheme.colorScheme.surface
+        }
         if (useKitSurface) {
             val state = rememberCouiTopAppBarSearchState(expanded)
             // When not nested inside a pre-blurred TopAppBarSurface, resolvedBackdrop holds the
@@ -241,6 +247,7 @@ private fun TopAppBarSearchBarImpl(
                         TopAppBarWithSearch(
                             title = title,
                             largeTitle = largeTitle,
+                            color = barColor,
                             scrollBehavior = scrollBehavior,
                             gradientGlass = true,
                             showDivider = false,
@@ -311,6 +318,7 @@ private fun TopAppBarSearchBarImpl(
             TopAppBarWithSearch(
                 title = title,
                 largeTitle = largeTitle,
+                color = barColor,
                 modifier = modifier.fillMaxWidth(),
                 scrollBehavior = scrollBehavior,
                 gradientGlass = true,

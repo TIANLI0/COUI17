@@ -47,9 +47,19 @@ internal interface AppBarBackdropRenderer {
      * @param dark Whether to use the dark theme's two-stop ramp instead of the light three-stop one.
      * @param alpha The material's overall alpha; at `0` the view is `INVISIBLE`.
      * @param modifier The size and position of the material node.
+     * @param alphaMidFraction Mid-ramp stop used by two-row bars (`0f` keeps the default single-row stops).
+     * @param paintRamp Whether the platform view paints the alpha ramp drawable itself. Set `false`
+     *   when [AppBarMaterial] records and draws the gradient veil separately into a `LayerBackdrop`.
      */
     @Composable
-    fun Material(containerColor: Color, dark: Boolean, alpha: () -> Float, modifier: Modifier)
+    fun Material(
+        containerColor: Color,
+        dark: Boolean,
+        alpha: () -> Float,
+        modifier: Modifier,
+        alphaMidFraction: Float = 0f,
+        paintRamp: Boolean = true,
+    )
 }
 
 /** The platform backdrop renderer, or `null` where the platform has none and COUI blurs itself. */

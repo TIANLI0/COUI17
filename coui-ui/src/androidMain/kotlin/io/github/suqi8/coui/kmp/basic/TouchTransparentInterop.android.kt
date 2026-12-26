@@ -42,12 +42,19 @@ import io.github.suqi8.coui.kmp.blur.LayerBackdrop
 internal fun TouchTransparentInterop(
     modifier: Modifier = Modifier,
     drawTrigger: Any? = null,
+    drawRead: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val picture = rememberGraphicsLayer()
     Box(
         modifier.drawWithContent {
-            if (!LayerBackdrop.isRecording) drawLayer(picture)
+            if (!LayerBackdrop.isRecording) {
+                // Draw the zero-clipped child first so dirty picture recordings run synchronously
+                // before drawLayer(picture) on frame 1 (preventing a 1-frame empty-blur flash on
+                // mount/remount or drawTrigger/drawRead invalidation).
+                drawContent()
+                drawLayer(picture)
+            }
         },
     ) {
         Box(
@@ -65,6 +72,7 @@ internal fun TouchTransparentInterop(
                     if (LayerBackdrop.isRecording) return@drawWithContent
                     // Read so a new trigger value rebuilds this lambda and re-records the view.
                     drawTrigger.hashCode()
+                    drawRead?.invoke()
                     picture.record { this@drawWithContent.drawContent() }
                 },
         ) {

@@ -972,7 +972,7 @@ object TopAppBarDefaults {
      * COUI `coui_appbar_title_expanded_text_size` (32dp), the expanded large title.
      *
      * A dp size, not sp: the native title does not follow the system font size. On the test
-     * device (132 / PKT110) the Gallery "照片" ink stays 102px at font scale 1.3, and the
+     * device (PKT110) the Gallery "照片" ink stays 102px at font scale 1.3, and the
      * secondary toolbar's 18dp title stays 51px.
      */
     val LargeTitleTextSize = 32.dp

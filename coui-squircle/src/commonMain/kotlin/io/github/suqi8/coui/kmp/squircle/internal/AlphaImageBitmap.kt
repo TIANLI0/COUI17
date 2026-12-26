@@ -28,3 +28,5 @@ internal expect fun makeLinearShader(image: ImageBitmap): Shader
  * Metal render passes per scroll frame while preserving the exact Lp superellipse geometry.
  */
 internal expect val useOffscreenSquircleShaderMask: Boolean
+
+internal expect val useHardwareRoundedCornerClip: Boolean

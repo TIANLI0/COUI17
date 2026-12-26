@@ -18,7 +18,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import io.github.suqi8.coui.kmp.kit.effect.CouiFloatingRenderer
 import io.github.suqi8.coui.kmp.kit.effect.isKitSurfaceSupported
-import io.github.suqi8.coui.kmp.kit.effect.preferFastAnimatingFloatingSurfaces
 import io.github.suqi8.coui.kmp.kit.motion.CouiSearchMotion
 
 @Stable
@@ -49,7 +48,7 @@ internal fun rememberCouiTopAppBarSearchState(
         CouiTopAppBarSearchState(renderer, expandedState).also {
             // Pre-create the dual-body renderer on Skiko/Metal so the first search expand does not
             // stall compiling the ~600-line metaball RuntimeShader on frame 1 of the animation.
-            if (preferFastAnimatingFloatingSurfaces && renderer != null) {
+            if (renderer != null) {
                 it.obtainPairRenderer()
             }
         }

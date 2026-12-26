@@ -60,7 +60,7 @@ internal actual fun createBlurRenderEffect(
     edgeTreatment.toAndroidTileMode(),
 ).asComposeRenderEffect()
 
-private const val ANDROID_BACKDROP_BLUR_CACHE_MAX_SIZE = 64
+private const val ANDROID_BACKDROP_BLUR_CACHE_MAX_SIZE = 128
 private val androidBackdropBlurCache = HashMap<Int, RenderEffect>(ANDROID_BACKDROP_BLUR_CACHE_MAX_SIZE)
 
 @RequiresApi(Build.VERSION_CODES.S)
@@ -68,10 +68,10 @@ internal actual fun createBackdropBlurRenderEffect(radiusPx: Float): RenderEffec
     if (!radiusPx.isFinite() || radiusPx <= 0f) {
         return createOffsetRenderEffect(0f, 0f)
     }
-    val quantized = when {
-        radiusPx >= 16f -> round(radiusPx / 2f) * 2f
-        radiusPx >= 8f -> round(radiusPx)
-        else -> round(radiusPx * 2f) / 2f
+    val quantized = if (radiusPx <= 16f) {
+        round(radiusPx * 2f) / 2f
+    } else {
+        round(radiusPx)
     }.coerceAtLeast(0.5f)
     val key = (quantized * 2f).roundToInt()
     androidBackdropBlurCache[key]?.let { return it }

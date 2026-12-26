@@ -5,7 +5,6 @@ package io.github.suqi8.coui.kmp.basic
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -96,10 +95,12 @@ fun FlowLayout(
     // COUIFlowLayout.isExpand: the layout owns the state unless the caller takes it over.
     var internalExpanded by remember { mutableStateOf(expanded) }
     val isExpanded = if (onExpandedChange == null) internalExpanded else expanded
+    val currentIsExpanded by rememberUpdatedState(isExpanded)
     val toggle: () -> Unit = remember(onExpandedChange) {
         {
-            if (onExpandedChange == null) internalExpanded = !internalExpanded
-            currentOnExpandedChange?.invoke(!isExpanded)
+            val next = !currentIsExpanded
+            if (onExpandedChange == null) internalExpanded = next
+            currentOnExpandedChange?.invoke(next)
         }
     }
 
@@ -135,20 +136,27 @@ fun FlowLayout(
     }
     val unfoldedRows = if (maxRowUnfolded != Int.MAX_VALUE) maxRowUnfolded else maxRows
 
+    val activeButton = if (expandable) {
+        if (isExpanded) foldButton else expandButton
+    } else {
+        null
+    }
+    val hasButton = activeButton != null
+
     Layout(
         modifier = modifier.clipToBounds(),
         content = {
             content()
-            // The button is an ordinary child appended last, so it takes part in the line breaking
-            // exactly like the view the native inserts.
-            if (expandable) {
-                if (isExpanded) foldButton?.invoke(toggle) else expandButton?.invoke(toggle)
+            // Wrap the button in a single Box so `measurables.last()` is always the button slot
+            // even if `activeButton` emits zero or multiple sibling nodes.
+            if (activeButton != null) {
+                Box { activeButton(toggle) }
             }
         },
     ) { measurables, constraints ->
         val maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else Constraints.Infinity
-        val buttonMeasurable = if (expandable) measurables.lastOrNull() else null
-        val chipMeasurables = if (expandable) measurables.dropLast(1) else measurables
+        val buttonMeasurable = if (hasButton) measurables.lastOrNull() else null
+        val chipMeasurables = if (hasButton) measurables.dropLast(1) else measurables
 
         val chips = chipMeasurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
         val button = buttonMeasurable?.measure(constraints.copy(minWidth = 0, minHeight = 0))
@@ -176,27 +184,49 @@ fun FlowLayout(
             return lines
         }
 
+        fun lineWidth(items: List<Placeable>): Long = if (items.isEmpty()) {
+            0L
+        } else {
+            items.sumOf { it.width.toLong() } + itemSpacingPx.toLong() * (items.size - 1)
+        }
+
         val chipLines = buildLines(chips)
         // `isNeedExpandButton`: only offer a fold when the chips really need more than the folded
         // limit, and offer the fold button once the extra rows are showing.
-        val showButton = expandable && button != null && (isExpanded || chipLines.size > foldedRows)
+        val needsFold = foldedRows > 0 && chipLines.size > foldedRows
+        val showButton = expandable && button != null && (isExpanded || needsFold)
         val lines = if (showButton) {
-            val built = buildLines(chips)
-            val last = built.lastOrNull()
-            val used = last?.sumOf { it.width }?.let { it + itemSpacingPx * last.size } ?: 0
-            if (last != null && used + itemSpacingPx + button!!.width <= maxWidth) {
-                last.add(button)
+            checkNotNull(button)
+            if (!isExpanded && needsFold) {
+                val built = chipLines.take(foldedRows).map { it.toMutableList() }.toMutableList()
+                val targetLine = built.last()
+                val popped = mutableListOf<Placeable>()
+                while (targetLine.isNotEmpty() && lineWidth(targetLine) + itemSpacingPx + button.width > maxWidth) {
+                    popped.add(targetLine.removeAt(targetLine.lastIndex))
+                }
+                popped.reverse()
+                targetLine.add(button)
+                val remaining = popped + chipLines.drop(foldedRows).flatten()
+                built.addAll(buildLines(remaining))
+                built
             } else {
-                built.add(mutableListOf(button!!))
+                val built = buildLines(chips)
+                val last = built.lastOrNull()
+                val used = last?.sumOf { it.width }?.let { it + itemSpacingPx * (last.size - 1) } ?: 0
+                if (last != null && used.toLong() + itemSpacingPx + button.width <= maxWidth) {
+                    last.add(button)
+                } else {
+                    built.add(mutableListOf(button))
+                }
+                built
             }
-            built
         } else {
             chipLines
         }
 
         fun heightOf(count: Int): Int {
             if (lines.isEmpty()) return 0
-            val visible = lines.take(count.coerceIn(1, lines.size))
+            val visible = if (count <= 0) lines else lines.take(count.coerceAtMost(lines.size))
             return visible.sumOf { line -> line.maxOf { it.height } } + lineSpacingPx * (visible.size - 1)
         }
 

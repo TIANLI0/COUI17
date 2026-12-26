@@ -16,13 +16,20 @@ import android.util.Log
 import android.view.View
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlin.math.roundToInt
 
 private const val TAG = "COUIAppBarBlur"
+private const val BLUR_ALPHA_STEPS = 32
 
 /**
  * `AppBarBlurParams` defaults (`appBarBlurParamsDefault`), read from [AppBarGlassDefaults] so the
@@ -42,7 +49,7 @@ private interface BackdropBlurApi {
     /** Whether the effect depends on the view's height and has to be set again when it changes. */
     val sizeDependent: Boolean
 
-    fun apply(view: View)
+    fun apply(view: View, fraction: Float)
 
     fun clear(view: View)
 }
@@ -80,10 +87,23 @@ private class OplusGradientBlurApi : BackdropBlurApi {
         check(major >= 40) { "OplusView SDK $major.$sub below 40 (ColorOS 17)" }
     }
 
+    private val cachedEffects = arrayOfNulls<Any>(BLUR_ALPHA_STEPS + 1)
+
     override val sizeDependent: Boolean get() = false
 
-    override fun apply(view: View) {
-        val effect = create.invoke(null, NATIVE_START_BLUR_RADIUS_PX, NATIVE_END_BLUR_RADIUS_PX, true, NATIVE_GRADIENT_BLUR_SPEED)
+    override fun apply(view: View, fraction: Float) {
+        val step = (fraction.coerceIn(0f, 1f) * BLUR_ALPHA_STEPS).roundToInt().coerceIn(0, BLUR_ALPHA_STEPS)
+        if (step == 0) {
+            set.invoke(null, null, view)
+            return
+        }
+        val effect = cachedEffects[step] ?: run {
+            val scale = step.toFloat() / BLUR_ALPHA_STEPS.toFloat()
+            val startRadius = (NATIVE_START_BLUR_RADIUS_PX * scale).coerceAtLeast(1f)
+            val endRadius = NATIVE_END_BLUR_RADIUS_PX * scale
+            create.invoke(null, startRadius, endRadius, true, NATIVE_GRADIENT_BLUR_SPEED)
+                .also { cachedEffects[step] = it }
+        }
         set.invoke(null, effect, view)
     }
 
@@ -99,55 +119,100 @@ private class OplusGradientBlurApi : BackdropBlurApi {
  */
 private class AppBarBlurOverlayView(context: Context, private val api: BackdropBlurApi) : View(context) {
     private var effectApplied = false
+    private var currentAlphaByte = 0
+    private var appliedStep = 0
     private var rampColor = 0
     private var rampDark: Boolean? = null
+    private var rampMidFraction = Float.NaN
+    private var rampPainted: Boolean? = null
+    var onInvalidated: (() -> Unit)? = null
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         isClickable = false
         isFocusable = false
-        alpha = 0f
+        setWillNotDraw(false)
+        // Keep View.alpha permanently at 1f: ColorOS 17 drops OplusViewBackgroundRenderEffect
+        // whenever View.alpha < 1f and snaps blur back on at alpha == 1f. Fade via background
+        // drawable alpha and scaled gradient-blur radius instead.
+        alpha = 1f
         visibility = INVISIBLE
     }
 
-    fun setRamp(color: Int, dark: Boolean) {
-        if (color == rampColor && dark == rampDark) return
+    fun setRamp(color: Int, dark: Boolean, alphaMidFraction: Float, paintRamp: Boolean) {
+        if (color == rampColor && dark == rampDark && alphaMidFraction == rampMidFraction && paintRamp == rampPainted) return
         rampColor = color
         rampDark = dark
-        background = if (dark) {
-            GradientBackgroundDrawable(
-                color,
-                floatArrayOf(AppBarGlassDefaults.GradientPos0, AppBarGlassDefaults.GradientPos2),
-                floatArrayOf(AppBarGlassDefaults.GradientAlpha0, AppBarGlassDefaults.GradientAlphaDark),
-            )
+        rampMidFraction = alphaMidFraction
+        rampPainted = paintRamp
+        background = if (!paintRamp) {
+            null
         } else {
-            GradientBackgroundDrawable(
-                color,
-                floatArrayOf(AppBarGlassDefaults.GradientPos0, AppBarGlassDefaults.GradientPos1, AppBarGlassDefaults.GradientPos2),
-                floatArrayOf(AppBarGlassDefaults.GradientAlpha0, AppBarGlassDefaults.GradientAlpha1, AppBarGlassDefaults.GradientAlpha2),
-            )
+            val stops = appBarBlurOverlayColorStops(Color(color), dark, alphaMidFraction)
+            val positions = FloatArray(stops.size)
+            val alphas = FloatArray(stops.size)
+            val baseAlpha = Color(color).alpha.coerceAtLeast(1e-6f)
+            // Mirror top-to-bottom stops into GradientBackgroundDrawable's bottom-to-top coordinate space.
+            for (i in stops.indices) {
+                val src = stops[stops.lastIndex - i]
+                positions[i] = (1f - src.first).coerceIn(0f, 1f)
+                alphas[i] = (src.second.alpha / baseAlpha).coerceIn(0f, 1f)
+            }
+            GradientBackgroundDrawable(color, positions, alphas).apply {
+                alpha = currentAlphaByte
+            }
+        }
+    }
+
+    fun setOverlayAlpha(alphaByte: Int, notify: Boolean = false) {
+        val q = alphaByte.coerceIn(0, 255)
+        currentAlphaByte = q
+        if (alpha != 1f) alpha = 1f
+        val nextVisibility = if (q > 0) View.VISIBLE else View.INVISIBLE
+        if (visibility != nextVisibility) visibility = nextVisibility
+        background?.alpha = q
+        if (q == 0) return
+        val step = ((q * BLUR_ALPHA_STEPS + 127) / 255).coerceIn(1, BLUR_ALPHA_STEPS)
+        if (isAttachedToWindow && step != appliedStep) {
+            applyEffect(step, notify = notify)
         }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!effectApplied) applyEffect()
+        if (currentAlphaByte > 0) {
+            val step = ((currentAlphaByte * BLUR_ALPHA_STEPS + 127) / 255).coerceIn(1, BLUR_ALPHA_STEPS)
+            if (step != appliedStep) applyEffect(step, notify = true)
+        }
     }
+
+    // Without this, Android promotes the View to an offscreen saveLayer whenever 0 < alpha < 1,
+    // which prevents OplusViewBackgroundRenderEffect from sampling the window backdrop during fade-ins.
+    override fun hasOverlappingRendering(): Boolean = false
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
-        if (api.sizeDependent && h != oldh) applyEffect()
+        if (api.sizeDependent && h != oldh && currentAlphaByte > 0) {
+            val step = ((currentAlphaByte * BLUR_ALPHA_STEPS + 127) / 255).coerceIn(1, BLUR_ALPHA_STEPS)
+            applyEffect(step, notify = true)
+        }
     }
 
-    private fun applyEffect() {
-        runCatching { api.apply(this) }
-            .onSuccess { effectApplied = true }
+    private fun applyEffect(step: Int, notify: Boolean) {
+        val fraction = step.toFloat() / BLUR_ALPHA_STEPS.toFloat()
+        runCatching { api.apply(this, fraction) }
+            .onSuccess {
+                effectApplied = true
+                appliedStep = step
+                if (notify) onInvalidated?.invoke()
+            }
             .onFailure { Log.w(TAG, "Native gradient blur could not be applied", it) }
     }
 
     fun release() {
         if (effectApplied) runCatching { api.clear(this) }
         effectApplied = false
+        appliedStep = 0
     }
 }
 
@@ -230,23 +295,50 @@ internal actual fun rememberPlatformAppBarBackdropRenderer(): AppBarBackdropRend
 
 private class AndroidAppBarBackdropRenderer(private val api: BackdropBlurApi) : AppBarBackdropRenderer {
     @Composable
-    override fun Material(containerColor: Color, dark: Boolean, alpha: () -> Float, modifier: Modifier) {
+    override fun Material(
+        containerColor: Color,
+        dark: Boolean,
+        alpha: () -> Float,
+        modifier: Modifier,
+        alphaMidFraction: Float,
+        paintRamp: Boolean,
+    ) {
         val color = containerColor.toArgb()
+        val currentAlpha = rememberUpdatedState(alpha)
+        val quantizedAlphaState = remember {
+            derivedStateOf { (currentAlpha.value().coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255) }
+        }
+        var attachTick by remember { mutableIntStateOf(0) }
+        val viewRef = remember { arrayOfNulls<AppBarBlurOverlayView>(1) }
+        val rampKey = remember(color, dark, alphaMidFraction, paintRamp) { Any() }
         // The overlay is decorative and reaches past the bar over the list, so it must not take the
         // touches that start in that band.
-        TouchTransparentInterop(modifier) {
+        TouchTransparentInterop(
+            modifier = modifier,
+            drawTrigger = rampKey,
+            drawRead = {
+                attachTick
+                viewRef[0]?.setOverlayAlpha(quantizedAlphaState.value, notify = false)
+            },
+        ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
-                factory = { AppBarBlurOverlayView(it, api) },
-                onRelease = { it.release() },
+                factory = { ctx ->
+                    AppBarBlurOverlayView(ctx, api).apply {
+                        onInvalidated = { attachTick++ }
+                        setRamp(color, dark, alphaMidFraction, paintRamp)
+                        setOverlayAlpha(quantizedAlphaState.value, notify = false)
+                        viewRef[0] = this
+                    }
+                },
+                onRelease = { view ->
+                    view.onInvalidated = null
+                    if (viewRef[0] === view) viewRef[0] = null
+                    view.release()
+                },
                 update = { view ->
-                    view.setRamp(color, dark)
-                    // `AppBarBlurOverlayBehavior.applyOverlayBlurProperties`: only the alpha moves,
-                    // and the view goes INVISIBLE at exactly 0. The update block re-runs when the
-                    // state read here changes, without recomposing the bar.
-                    val value = alpha().coerceIn(0f, 1f)
-                    view.alpha = value
-                    view.visibility = if (value > 0f) View.VISIBLE else View.INVISIBLE
+                    viewRef[0] = view
+                    view.setRamp(color, dark, alphaMidFraction, paintRamp)
                 },
             )
         }

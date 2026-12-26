@@ -823,7 +823,12 @@ fun BottomFloatingAccessoryBall(
     val isDark = COUITheme.colorScheme.background.luminance() < 0.5f
     val touchState = rememberCOUITouchMotionState()
     val density = LocalDensity.current
-    val barShadow = BottomFloatingAccessoryNavigationBarDefaults.BarShadow
+    val usePlatform = LocalPlatformBottomBarMaterialEnabled.current && LocalBlurEnabled.current
+    val platform = if (usePlatform) rememberPlatformBottomBarBackdropRenderer() else null
+    val systemCaustic = rememberPlatformCausticShadowRenderer() != null
+    val barShadow = BottomFloatingAccessoryNavigationBarDefaults.BarShadow.takeUnless {
+        platform?.drawsOwnShadow == true || systemCaustic
+    }
 
     Box(
         modifier = modifier
@@ -832,45 +837,72 @@ fun BottomFloatingAccessoryBall(
                 if (contentDescription != null) this.contentDescription = contentDescription
             },
     ) {
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .graphicsLayer {
-                    translationX = touchState.translation.x
-                    translationY = touchState.translation.y
-                    scaleX = touchState.scaleX
-                    scaleY = touchState.scaleY
-                }
-                .dropShadow(shape = CircleShape, shadow = barShadow),
-        )
+        if (barShadow != null) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        translationX = touchState.translation.x
+                        translationY = touchState.translation.y
+                        scaleX = touchState.scaleX
+                        scaleY = touchState.scaleY
+                    }
+                    .dropShadow(shape = CircleShape, shadow = barShadow),
+            )
+        }
 
-        MetaBallSurface(
-            particles = listOf(
-                MetaBallParticle(
-                    centerX = size / 2 + with(density) { touchState.translation.x.toDp() },
-                    centerY = size / 2 + with(density) { touchState.translation.y.toDp() },
-                    width = size,
-                    height = size,
-                    scaleX = touchState.scaleX,
-                    scaleY = touchState.scaleY,
-                    cornerRadius = size / 2,
+        if (platform != null) {
+            platform.AccessoryMaterial(
+                isDark = isDark,
+                modifier = Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        translationX = touchState.translation.x
+                        translationY = touchState.translation.y
+                        scaleX = touchState.scaleX
+                        scaleY = touchState.scaleY
+                    },
+            )
+        } else {
+            MetaBallSurface(
+                particles = listOf(
+                    MetaBallParticle(
+                        centerX = size / 2 + with(density) { touchState.translation.x.toDp() },
+                        centerY = size / 2 + with(density) { touchState.translation.y.toDp() },
+                        width = size,
+                        height = size,
+                        scaleX = touchState.scaleX,
+                        scaleY = touchState.scaleY,
+                        cornerRadius = size / 2,
+                    ),
                 ),
-            ),
-            modifier = Modifier.matchParentSize(),
-            color = containerColor,
-            backdrop = backdrop,
-            blurColors = BottomFloatingNavigationBarDefaults.blurColors(isDark),
-            blurRadius = BottomFloatingNavigationBarDefaults.blurRadius(),
-            containerAlpha = BottomFloatingAccessoryNavigationBarDefaults.containerAlpha(isDark),
-            rimColor = Color.White.copy(alpha = if (isDark) 0.8f else 0.25f),
-            bottomGlowColor = Color.White.copy(alpha = 66f / 255f),
-            rimBottomScale = 1f,
-            continuousCurve = true,
-        )
+                modifier = Modifier.matchParentSize(),
+                color = containerColor,
+                backdrop = backdrop,
+                blurColors = BottomFloatingNavigationBarDefaults.blurColors(isDark),
+                blurRadius = BottomFloatingNavigationBarDefaults.blurRadius(),
+                containerAlpha = BottomFloatingAccessoryNavigationBarDefaults.containerAlpha(isDark),
+                rimColor = if (backdrop != null && isBlurEnabled()) {
+                    Color.White.copy(alpha = if (isDark) 0.8f else 0.25f)
+                } else {
+                    null
+                },
+                bottomGlowColor = if (isBlurEnabled()) Color.White.copy(alpha = 66f / 255f) else null,
+                rimBottomScale = BottomFloatingNavigationBarDefaults.rimBottomScale(isDark),
+                continuousCurve = true,
+            )
+        }
 
         Box(
             modifier = Modifier
                 .matchParentSize()
+                .then(
+                    if (platform != null && !platform.drawsOwnStroke) {
+                        Modifier.glassRim(CircleShape, isDark)
+                    } else {
+                        Modifier
+                    },
+                )
                 .couiTouchMotion(
                     enabled = enabled,
                     shape = CircleShape,
@@ -892,7 +924,11 @@ fun BottomFloatingAccessoryBall(
                     imageVector = icon,
                     contentDescription = null,
                     modifier = Modifier.size(24.dp),
-                    tint = COUITheme.colorScheme.onSurface,
+                    tint = if (enabled) {
+                        COUITheme.colorScheme.onSurface
+                    } else {
+                        COUITheme.colorScheme.onSurface.copy(alpha = 0.45f)
+                    },
                 )
             }
         }

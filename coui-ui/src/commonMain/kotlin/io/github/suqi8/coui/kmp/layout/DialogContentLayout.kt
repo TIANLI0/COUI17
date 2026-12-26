@@ -75,6 +75,12 @@ import io.github.suqi8.coui.kmp.blur.BlurBlendMode
 import io.github.suqi8.coui.kmp.blur.BlurDefaults
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.isBlurEnabled
+import io.github.suqi8.coui.kmp.blur.layerBackdrop
+import io.github.suqi8.coui.kmp.blur.rememberLayerBackdrop
+import io.github.suqi8.coui.kmp.kit.backdrop.CouiBackdrop
+import io.github.suqi8.coui.kmp.kit.backdrop.LocalCouiBackdrop
+import io.github.suqi8.coui.kmp.kit.topappbar.LocalCouiToolbarBackdrop
+import io.github.suqi8.coui.kmp.kit.topappbar.LocalCouiToolbarSampleBlurRadius
 import io.github.suqi8.coui.kmp.overlay.OverlayDialog
 import io.github.suqi8.coui.kmp.squircle.SquircleDefaults
 import io.github.suqi8.coui.kmp.squircle.SquircleShape
@@ -545,82 +551,110 @@ internal fun DialogContent(
             .padding(horizontal = outsideMargin.width)
             .padding(top = calculatedTopInset, bottom = bottomOutsideMargin),
     ) {
-        Column(
+        val outerBackdrop = LocalBackdrop.current
+        val panelBackdrop = if (outerBackdrop != null && isBlurEnabled()) {
+            rememberLayerBackdrop(backgroundColor = backgroundColor)
+        } else {
+            null
+        }
+        val density = LocalDensity.current
+        val panelCouiBackdrop = remember(panelBackdrop, density) {
+            panelBackdrop?.let { CouiBackdrop(it, density) }
+        }
+        panelCouiBackdrop?.RetainWhileComposed()
+        Box(
             modifier = contentModifier
                 .heightIn(max = panelMaxHeight)
                 .align(contentAlignment),
         ) {
-            val titleMultiline = remember { mutableStateOf(false) }
-            val summaryMultiline = remember { mutableStateOf(false) }
-            // `COUIAlertDialogMessageScrollViewStyle` pads the message scroller, not the message text,
-            // and the builder swaps in the no-title variant when `alertTitle` is absent. With a title
-            // the gap above the message is the title's own
-            // `coui_alert_dialog_title_margin_bottom` (6dp); with no title the scroller supplies
-            // `coui_alert_dialog_scroll_padding_top_message_no_title` (22dp) instead.
-            val resolvedMessageTopPadding = messageTopPadding
-                ?: if (title == null) MessageTopPaddingNoTitle else MessageTopPadding
-            // `initContentSpacing` drops the gap to
-            // `coui_alert_dialog_scroll_padding_bottom_message_has_title_in_assignment` (4dp) as soon
-            // as the dialog also carries a custom view or a list: whatever sits below the message
-            // brings its own inset (`coui_single_edit_bottom_alert_dialog_layout`'s input row has
-            // 18dp under it, `customPanel` 8dp), so the full 16dp would stack on top of it.
-            val resolvedMessageBottomPadding = messageBottomPadding
-                ?: if (hasCustomContent) {
-                    MessageBottomPaddingWithCustomContent
-                } else if (title == null) {
-                    MessageBottomPaddingNoTitle
-                } else {
-                    MessageBottomPadding
+            if (panelBackdrop != null) {
+                // Records only the panel colour, the way the bottom sheet does: glass controls inside
+                // the dialog sample the panel they sit on instead of the page behind it, so an icon
+                // button never reads more transparent than its own dialog.
+                Box(Modifier.matchParentSize().layerBackdrop(panelBackdrop))
+            }
+            Column(
+                modifier = Modifier.heightIn(max = panelMaxHeight),
+            ) {
+                val titleMultiline = remember { mutableStateOf(false) }
+                val summaryMultiline = remember { mutableStateOf(false) }
+                // `COUIAlertDialogMessageScrollViewStyle` pads the message scroller, not the message text,
+                // and the builder swaps in the no-title variant when `alertTitle` is absent. With a title
+                // the gap above the message is the title's own
+                // `coui_alert_dialog_title_margin_bottom` (6dp); with no title the scroller supplies
+                // `coui_alert_dialog_scroll_padding_top_message_no_title` (22dp) instead.
+                val resolvedMessageTopPadding = messageTopPadding
+                    ?: if (title == null) MessageTopPaddingNoTitle else MessageTopPadding
+                // `initContentSpacing` drops the gap to
+                // `coui_alert_dialog_scroll_padding_bottom_message_has_title_in_assignment` (4dp) as soon
+                // as the dialog also carries a custom view or a list: whatever sits below the message
+                // brings its own inset (`coui_single_edit_bottom_alert_dialog_layout`'s input row has
+                // 18dp under it, `customPanel` 8dp), so the full 16dp would stack on top of it.
+                val resolvedMessageBottomPadding = messageBottomPadding
+                    ?: if (hasCustomContent) {
+                        MessageBottomPaddingWithCustomContent
+                    } else if (title == null) {
+                        MessageBottomPaddingNoTitle
+                    } else {
+                        MessageBottomPadding
+                    }
+                title?.let {
+                    Text(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = insideMargin.width)
+                            .padding(top = insideMargin.height, bottom = titleBottomMargin ?: TitleMarginBottom),
+                        text = it,
+                        fontSize = titleFontSize,
+                        // COUIDialogTextAppearance.Title sets sans-serif-semibold, but the textFontWeight
+                        // 550 it inherits from couiTextHeadlineS wins on API 28+.
+                        fontWeight = FontWeight(550),
+                        textAlign = TextAlign.Center,
+                        lineHeight = DialogLineHeight,
+                        color = titleColor,
+                        onTextLayout = { titleMultiline.value = it.lineCount > 1 },
+                    )
                 }
-            title?.let {
-                Text(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = insideMargin.width)
-                        .padding(top = insideMargin.height, bottom = titleBottomMargin ?: TitleMarginBottom),
-                    text = it,
-                    fontSize = titleFontSize,
-                    // COUIDialogTextAppearance.Title sets sans-serif-semibold, but the textFontWeight
-                    // 550 it inherits from couiTextHeadlineS wins on API 28+.
-                    fontWeight = FontWeight(550),
-                    textAlign = TextAlign.Center,
-                    lineHeight = DialogLineHeight,
-                    color = titleColor,
-                    onTextLayout = { titleMultiline.value = it.lineCount > 1 },
-                )
-            }
-            summary?.let {
-                Text(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = insideMargin.width)
-                        .padding(top = resolvedMessageTopPadding)
-                        // The message is the panel's elastic region. In
-                        // `coui_center_alert_dialog_layout.xml` it lives in `contentPanel`, which
-                        // carries `layout_weight=1` inside a `COUIMaxHeightNestedScrollView`, so a
-                        // long message shrinks and scrolls while the title and the button bar keep
-                        // their own heights. Weighting the message alone reproduces that split: it
-                        // is measured after the fixed children and takes what is left.
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                        .padding(bottom = resolvedMessageBottomPadding),
-                    text = it,
-                    // COUIAlertDialogMessageStyle inherits `couiTextBodyS` (13sp).
-                    fontSize = messageFontSize,
-                    // COUI centers a single-line message and start-aligns once it wraps.
-                    textAlign = if (summaryMultiline.value) TextAlign.Start else TextAlign.Center,
-                    lineHeight = DialogLineHeight,
-                    color = summaryColor,
-                    onTextLayout = { summaryMultiline.value = it.lineCount > 1 },
-                )
-            }
-            val panelHostColor = if (LocalBackdrop.current != null && isBlurEnabled()) {
-                Color(0xFFE7E7E7)
-            } else {
-                backgroundColor
-            }
-            CompositionLocalProvider(LocalButtonHostColor provides panelHostColor) {
-                PopupBarrierBoundary(content)
+                summary?.let {
+                    Text(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = insideMargin.width)
+                            .padding(top = resolvedMessageTopPadding)
+                            // The message is the panel's elastic region. In
+                            // `coui_center_alert_dialog_layout.xml` it lives in `contentPanel`, which
+                            // carries `layout_weight=1` inside a `COUIMaxHeightNestedScrollView`, so a
+                            // long message shrinks and scrolls while the title and the button bar keep
+                            // their own heights. Weighting the message alone reproduces that split: it
+                            // is measured after the fixed children and takes what is left.
+                            .weight(1f, fill = false)
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = resolvedMessageBottomPadding),
+                        text = it,
+                        // COUIAlertDialogMessageStyle inherits `couiTextBodyS` (13sp).
+                        fontSize = messageFontSize,
+                        // COUI centers a single-line message and start-aligns once it wraps.
+                        textAlign = if (summaryMultiline.value) TextAlign.Start else TextAlign.Center,
+                        lineHeight = DialogLineHeight,
+                        color = summaryColor,
+                        onTextLayout = { summaryMultiline.value = it.lineCount > 1 },
+                    )
+                }
+                val panelHostColor = if (outerBackdrop != null && isBlurEnabled()) {
+                    Color(0xFFE7E7E7)
+                } else {
+                    backgroundColor
+                }
+                CompositionLocalProvider(
+                    LocalButtonHostColor provides panelHostColor,
+                    LocalBackdrop provides (panelBackdrop ?: outerBackdrop),
+                    LocalCouiBackdrop provides (panelCouiBackdrop ?: LocalCouiBackdrop.current),
+                    LocalCouiToolbarBackdrop provides (panelCouiBackdrop ?: LocalCouiToolbarBackdrop.current),
+                    LocalCouiToolbarSampleBlurRadius provides
+                        if (panelCouiBackdrop != null) 0f else LocalCouiToolbarSampleBlurRadius.current,
+                ) {
+                    PopupBarrierBoundary(content)
+                }
             }
         }
     }

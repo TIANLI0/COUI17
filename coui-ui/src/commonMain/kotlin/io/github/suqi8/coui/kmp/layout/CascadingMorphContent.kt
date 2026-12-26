@@ -49,10 +49,10 @@ import io.github.suqi8.coui.kmp.basic.ListPopupContent
 import io.github.suqi8.coui.kmp.basic.LocalPopupInteractionEnabled
 import io.github.suqi8.coui.kmp.basic.PopupLayoutPosition
 import io.github.suqi8.coui.kmp.basic.PopupListDivider
-import io.github.suqi8.coui.kmp.basic.SpotLightDefaults
 import io.github.suqi8.coui.kmp.basic.couiGlassSurface
 import io.github.suqi8.coui.kmp.basic.couiTouchMotion
 import io.github.suqi8.coui.kmp.basic.popupGlassBlendColors
+import io.github.suqi8.coui.kmp.basic.popupMenuSpotLightParams
 import io.github.suqi8.coui.kmp.basic.rememberGlassHighlight
 import io.github.suqi8.coui.kmp.blur.LocalBackdrop
 import io.github.suqi8.coui.kmp.blur.isBlurEnabled
@@ -368,7 +368,7 @@ internal fun CascadingSecondaryContent(
                 hitTestWhenDisabled = false,
                 lightEnabled = backdrop != null,
                 shape = cardShape,
-                lightParams = SpotLightDefaults.translucentLarge1(isDark),
+                lightParams = popupMenuSpotLightParams(isDark),
                 surface = Modifier
                     .graphicsLayer {
                         translationY = (1f - progress()) * translateStartPx

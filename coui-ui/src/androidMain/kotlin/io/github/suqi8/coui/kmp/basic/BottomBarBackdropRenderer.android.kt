@@ -467,14 +467,14 @@ private class BottomBarMaterialView(
                 if (shape == BottomBarShape.Circle) {
                     outline.setOval(0, 0, view.width, view.height)
                 } else {
-                    outline.setRoundRect(0, 0, view.width, view.height, view.height / 2f)
+                    outline.setRoundRect(0, 0, view.width, view.height, minOf(view.width, view.height) / 2f)
                 }
             }
         }
     }
 
     fun setMode(dark: Boolean, strokeEnabled: Boolean) {
-        if (isDark == dark && stroke == strokeEnabled && effectApplied) return
+        if (isDark == dark && stroke == strokeEnabled && effectApplied && isAttachedToWindow) return
         isDark = dark
         stroke = strokeEnabled
         if (isAttachedToWindow && width > 0 && height > 0) {
@@ -486,15 +486,46 @@ private class BottomBarMaterialView(
     override fun onTouchEvent(event: MotionEvent): Boolean = false
 
     fun ensureEffectApplied() {
-        if (!effectApplied && width > 0 && height > 0) {
+        if (isAttachedToWindow && !effectApplied && width > 0 && height > 0) {
             applyEffect()
         }
     }
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!effectApplied && width > 0 && height > 0) {
-            applyEffect()
+        if (width > 0 && height > 0) {
+            // Delaying until after window attachment avoids an unattached size-change pass marking
+            // effectApplied=true before OplusViewBackgroundRenderEffect binds to a window surface.
+            effectApplied = false
+            post {
+                if (isAttachedToWindow && width > 0 && height > 0) {
+                    applyEffect()
+                }
+            }
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        if (visibility == VISIBLE && isAttachedToWindow && width > 0 && height > 0) {
+            post {
+                if (isAttachedToWindow && width > 0 && height > 0) {
+                    effectApplied = false
+                    applyEffect()
+                }
+            }
+        }
+    }
+
+    override fun onWindowFocusChanged(hasWindowFocus: Boolean) {
+        super.onWindowFocusChanged(hasWindowFocus)
+        if (hasWindowFocus && isAttachedToWindow && width > 0 && height > 0) {
+            post {
+                if (isAttachedToWindow && width > 0 && height > 0) {
+                    effectApplied = false
+                    applyEffect()
+                }
+            }
         }
     }
 
@@ -503,8 +534,11 @@ private class BottomBarMaterialView(
         if (w > 0 && h > 0) {
             // The corner radius follows the measured height, exactly like the native views.
             effectApplied = false
-            applyEffect()
-            onInvalidated?.invoke()
+            if (isAttachedToWindow) {
+                applyEffect()
+            } else {
+                onInvalidated?.invoke()
+            }
         }
     }
 

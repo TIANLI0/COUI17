@@ -1,5 +1,5 @@
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Component.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Component.kt
-index 89bccded..90180970 100644
+index 89bccde..9018097 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Component.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Component.kt
 @@ -3,7 +3,9 @@
@@ -85,7 +85,7 @@ index 89bccded..90180970 100644
                  role = role,
                  onClick = { currentOnClick?.invoke() },
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt
-index db51fd14..a935b0cd 100644
+index 3d9d174..6de9683 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt
 @@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.draggable
@@ -96,7 +96,7 @@ index db51fd14..a935b0cd 100644
  import androidx.compose.foundation.layout.Box
  import androidx.compose.foundation.layout.BoxScope
  import androidx.compose.foundation.layout.Column
-@@ -66,6 +67,7 @@ import androidx.compose.ui.graphics.Color
+@@ -67,6 +68,7 @@ import androidx.compose.ui.graphics.Color
  import androidx.compose.ui.graphics.CompositingStrategy
  import androidx.compose.ui.graphics.Path
  import androidx.compose.ui.graphics.addOutline
@@ -104,7 +104,7 @@ index db51fd14..a935b0cd 100644
  import androidx.compose.ui.graphics.drawscope.clipPath
  import androidx.compose.ui.graphics.graphicsLayer
  import androidx.compose.ui.graphics.luminance
-@@ -109,11 +111,14 @@ import io.github.suqi8.coui.kmp.basic.LocalButtonHostColor
+@@ -111,11 +113,14 @@ import io.github.suqi8.coui.kmp.basic.LocalButtonHostColor
  import io.github.suqi8.coui.kmp.basic.MaterialShadowEdgeDefaults
  import io.github.suqi8.coui.kmp.basic.MaterialStrokeParams
  import io.github.suqi8.coui.kmp.basic.PopupBarrierBoundary
@@ -116,10 +116,10 @@ index db51fd14..a935b0cd 100644
  import io.github.suqi8.coui.kmp.basic.materialShadowEdge
  import io.github.suqi8.coui.kmp.basic.materialShadowEdgeBySize
 +import io.github.suqi8.coui.kmp.basic.rememberCOUITouchMotionState
+ import io.github.suqi8.coui.kmp.blur.Backdrop
  import io.github.suqi8.coui.kmp.blur.BlendColorEntry
  import io.github.suqi8.coui.kmp.blur.BlurBlendMode
- import io.github.suqi8.coui.kmp.blur.BlurDefaults
-@@ -134,6 +139,7 @@ import kotlinx.coroutines.channels.Channel
+@@ -147,6 +152,7 @@ import kotlinx.coroutines.channels.Channel
  import kotlinx.coroutines.coroutineScope
  import kotlinx.coroutines.flow.first
  import kotlinx.coroutines.launch
@@ -127,7 +127,7 @@ index db51fd14..a935b0cd 100644
  import kotlin.coroutines.cancellation.CancellationException
  import kotlin.math.abs
  
-@@ -210,7 +216,9 @@ internal fun BottomSheetContentLayout(
+@@ -224,7 +230,9 @@ internal fun BottomSheetContentLayout(
      topScrollBlur: Boolean = true,
      topInset: Dp? = null,
      panelPaddingBottom: Dp = BottomSheetDefaults.PanelPaddingBottom,
@@ -137,7 +137,7 @@ index db51fd14..a935b0cd 100644
      content: @Composable () -> Unit,
  ) {
      val animationProgress = remember { Animatable(0f, visibilityThreshold = 0.0001f) }
-@@ -218,6 +226,7 @@ internal fun BottomSheetContentLayout(
+@@ -232,6 +240,7 @@ internal fun BottomSheetContentLayout(
      val dragOffsetY = remember { Animatable(0f) }
      val contentScrollOffsetPx = remember { mutableFloatStateOf(0f) }
      val currentOnDismissFinished by rememberUpdatedState(onDismissFinished)
@@ -145,7 +145,7 @@ index db51fd14..a935b0cd 100644
      val internalVisible = remember { mutableStateOf(false) }
      val density = LocalDensity.current
      val windowInfo = LocalWindowInfo.current
-@@ -234,6 +243,11 @@ internal fun BottomSheetContentLayout(
+@@ -248,6 +257,11 @@ internal fun BottomSheetContentLayout(
              dimAlpha.floatValue = 1f
              contentScrollOffsetPx.floatValue = 0f
              val travelPx = snapshotFlow { sheetHeightPx.intValue }.first { it > 0 }.toFloat()
@@ -157,15 +157,15 @@ index db51fd14..a935b0cd 100644
              animationProgress.animateTo(
                  targetValue = 1f,
                  animationSpec = couiPanelSlideSpring(
-@@ -411,6 +425,7 @@ internal fun BottomSheetContentLayout(
-                 modifier = sheetModifier,
-                 topInset = topInset,
-                 panelPaddingBottom = panelPaddingBottom,
-+                headerBottomPadding = headerBottomPadding,
-                 dismissOffsetFraction = dismissOffsetFraction,
-                 enableNestedScroll = enableNestedScroll,
-                 allowTouches = show,
-@@ -457,6 +472,7 @@ internal fun BottomSheetContent(
+@@ -457,6 +471,7 @@ internal fun BottomSheetContentLayout(
+                         modifier = sheetModifier,
+                         topInset = topInset,
+                         panelPaddingBottom = panelPaddingBottom,
++                        headerBottomPadding = headerBottomPadding,
+                         dismissOffsetFraction = dismissOffsetFraction,
+                         enableNestedScroll = enableNestedScroll,
+                         allowTouches = show,
+@@ -518,6 +533,7 @@ internal fun BottomSheetContent(
      contentScrollOffsetPx: MutableFloatState = remember { mutableFloatStateOf(0f) },
      topInset: Dp? = null,
      panelPaddingBottom: Dp = BottomSheetDefaults.PanelPaddingBottom,
@@ -173,7 +173,7 @@ index db51fd14..a935b0cd 100644
      enableNestedScroll: Boolean = true,
      dismissOffsetFraction: Float = BottomSheetDefaults.DismissOffsetFraction,
      allowTouches: Boolean = true,
-@@ -696,6 +712,7 @@ internal fun BottomSheetContent(
+@@ -757,6 +773,7 @@ internal fun BottomSheetContent(
          windowHeight = windowHeight,
          topInset = calculatedTopInset,
          panelPaddingBottom = panelPaddingBottom,
@@ -181,7 +181,7 @@ index db51fd14..a935b0cd 100644
          sheetHeightPx = sheetHeightPx,
          dragOffsetY = dragOffsetY,
          contentScrollOffsetPx = contentScrollOffsetPx,
-@@ -733,6 +750,7 @@ private fun BottomSheetColumn(
+@@ -794,6 +811,7 @@ private fun BottomSheetColumn(
      windowHeight: Dp,
      topInset: Dp,
      panelPaddingBottom: Dp,
@@ -189,24 +189,28 @@ index db51fd14..a935b0cd 100644
      sheetHeightPx: MutableIntState,
      dragOffsetY: Animatable<Float, *>,
      contentScrollOffsetPx: MutableFloatState,
-@@ -784,6 +802,16 @@ private fun BottomSheetColumn(
+@@ -856,6 +874,20 @@ private fun BottomSheetColumn(
      val topScrollAlpha: () -> Float = remember(density, contentScrollOffsetPx) {
          { AppBarBlurOverlayDefaults.scrollAlpha(contentScrollOffsetPx.floatValue, density) }
      }
-+    val pullUpLimit = if (enablePullUp) {
-+        pullUpLimitPx(
-+            windowHeightPx = with(density) { windowHeight.toPx() },
-+            sheetHeightPx = sheetHeightPx.intValue.toFloat(),
-+            density = density,
-+        )
-+    } else {
-+        0f
++    val pullUpLimitPxProvider: () -> Float = remember(enablePullUp, windowHeight, sheetHeightPx, density) {
++        {
++            if (enablePullUp) {
++                pullUpLimitPx(
++                    windowHeightPx = with(density) { windowHeight.toPx() },
++                    sheetHeightPx = sheetHeightPx.intValue.toFloat(),
++                    density = density,
++                )
++            } else {
++                0f
++            }
++        }
 +    }
 +    val handlePressAlpha = remember { Animatable(0f) }
  
      Box(
          modifier = Modifier.fillMaxWidth(),
-@@ -805,6 +833,39 @@ private fun BottomSheetColumn(
+@@ -877,6 +909,39 @@ private fun BottomSheetColumn(
                          Modifier
                      },
                  )
@@ -221,7 +225,7 @@ index db51fd14..a935b0cd 100644
 +                            state = rememberDraggableState { dragAmount ->
 +                                val newOffset = dragOffsetY.value + dragAmount
 +                                val finalOffset = if (newOffset < 0) {
-+                                    (dragOffsetY.value + dragAmount * PULL_UP_FRICTION).coerceIn(-pullUpLimit, 0f)
++                                    (dragOffsetY.value + dragAmount * PULL_UP_FRICTION).coerceIn(-pullUpLimitPxProvider(), 0f)
 +                                } else if (newOffset >= 0 && !allowDismiss) {
 +                                    val dampedAmount = if (dragAmount > 0) dragAmount * 0.1f else dragAmount
 +                                    (dragOffsetY.value + dampedAmount).coerceAtLeast(0f)
@@ -246,48 +250,62 @@ index db51fd14..a935b0cd 100644
                  .nestedScroll(nestedScrollConnection)
                  .widthIn(max = effectiveMaxWidth)
                  .fillMaxWidth()
-@@ -843,30 +904,18 @@ private fun BottomSheetColumn(
-                 .padding(horizontal = insideMargin.width)
-                 .padding(
-                     // An extra foot gap only exists while the keyboard is away; above the IME it
--                    // would read as dead space, so it is dropped.
-+                    // would read as dead space, so it is dropped when the panel tracks the IME.
-                     bottom = insideMargin.height +
--                        if (imeInsets.getBottom(density) > 0) 0.dp else panelPaddingBottom,
-+                        if (defaultWindowInsetsPadding && imeInsets.getBottom(density) > 0) 0.dp else panelPaddingBottom,
-                 ),
-         ) {
-             DragHandleArea(
-                 dragHandleColor = dragHandleColor,
-                 showDragHandle = showDragHandle,
--                allowDismiss = allowDismiss,
-                 draggable = draggable,
--                pullUpLimitPx = if (enablePullUp) {
--                    pullUpLimitPx(
--                        windowHeightPx = with(density) { windowHeight.toPx() },
--                        sheetHeightPx = sheetHeightPx.intValue.toFloat(),
--                        density = density,
--                    )
--                } else {
--                    0f
--                },
--                dragOffsetY = dragOffsetY,
-+                pressAlpha = handlePressAlpha,
-                 coroutineScope = coroutineScope,
--                dragSnapChannel = dragSnapChannel,
--                onSettle = onSettle,
--                onUpdateAlpha = onUpdateAlpha,
-+                headerBottomPadding = headerBottomPadding,
-             ) {
-                 if (title != null || subtitle != null || startAction != null || endAction != null) {
-                     TitleAndActionsRow(
-@@ -1096,17 +1145,12 @@ private val HiddenHandleStripHeight = 10.dp
+@@ -922,24 +987,14 @@ private fun BottomSheetColumn(
+                     ),
+             )
+
+-            val bottomPaddingModifier = bottomSheetFootPaddingModifier(
+-                insideMarginBottom = insideMargin.height,
+-                panelPaddingBottom = panelPaddingBottom,
+-            )
+-            val pullUpLimitPxProvider: () -> Float = remember(enablePullUp, windowHeight, sheetHeightPx, density) {
+-                {
+-                    if (enablePullUp) {
+-                        pullUpLimitPx(
+-                            windowHeightPx = with(density) { windowHeight.toPx() },
+-                            sheetHeightPx = sheetHeightPx.intValue.toFloat(),
+-                            density = density,
+-                        )
+-                    } else {
+-                        0f
+-                    }
+-                }
++            val bottomPaddingModifier = if (defaultWindowInsetsPadding) {
++                bottomSheetFootPaddingModifier(
++                    insideMarginBottom = insideMargin.height,
++                    panelPaddingBottom = panelPaddingBottom,
++                )
++            } else {
++                Modifier.padding(bottom = insideMargin.height + panelPaddingBottom)
+             }
+-
+             Column(
+                 modifier = Modifier
+                     .fillMaxWidth()
+@@ -964,14 +1019,10 @@ private fun BottomSheetColumn(
+                     DragHandleArea(
+                         dragHandleColor = dragHandleColor,
+                         showDragHandle = showDragHandle,
+-                        allowDismiss = allowDismiss,
+                         draggable = draggable,
+-                        pullUpLimitPx = pullUpLimitPxProvider,
+-                        dragOffsetY = dragOffsetY,
++                        pressAlpha = handlePressAlpha,
+                         coroutineScope = coroutineScope,
+-                        dragSnapChannel = dragSnapChannel,
+-                        onSettle = onSettle,
+-                        onUpdateAlpha = onUpdateAlpha,
++                        headerBottomPadding = headerBottomPadding,
+                     ) {
+                         if (title != null || subtitle != null || startAction != null || endAction != null) {
+                             TitleAndActionsRow(
+@@ -1233,17 +1284,12 @@ private val HiddenHandleStripHeight = 10.dp
  private fun DragHandleArea(
      dragHandleColor: Color,
      showDragHandle: Boolean,
 -    allowDismiss: Boolean,
      draggable: Boolean,
--    pullUpLimitPx: Float,
+-    pullUpLimitPx: () -> Float,
 -    dragOffsetY: Animatable<Float, *>,
 +    pressAlpha: Animatable<Float, *>,
      coroutineScope: CoroutineScope,
@@ -301,7 +319,7 @@ index db51fd14..a935b0cd 100644
      val squircleEnabled = isSquircleEnabled()
      val handleShape = remember(squircleEnabled) { CapsuleOutlineShape(squircleEnabled = squircleEnabled) }
      val pressShape = remember(squircleEnabled) { SquircleShape(16.dp, squircleEnabled = squircleEnabled) }
-@@ -1120,42 +1164,7 @@ private fun DragHandleArea(
+@@ -1257,42 +1303,7 @@ private fun DragHandleArea(
      Column(
          modifier = Modifier
              .fillMaxWidth()
@@ -316,7 +334,7 @@ index db51fd14..a935b0cd 100644
 -                                val finalOffset = if (newOffset < 0) {
 -                                    // COUIBottomSheetDialog's pull-up listener drags the parent padding by 0.2
 -                                    // of the pull, clamped to `coui_panel_pull_up_max_offset` and the panel top.
--                                    (dragOffsetY.value + dragAmount * PULL_UP_FRICTION).coerceIn(-pullUpLimitPx, 0f)
+-                                    (dragOffsetY.value + dragAmount * PULL_UP_FRICTION).coerceIn(-pullUpLimitPx(), 0f)
 -                                } else if (newOffset >= 0 && !allowDismiss) {
 -                                    // Damping down if not dismissible
 -                                    val dampedAmount = if (dragAmount > 0) dragAmount * 0.1f else dragAmount
@@ -345,7 +363,7 @@ index db51fd14..a935b0cd 100644
      ) {
          Box(
              modifier = Modifier
-@@ -1199,6 +1208,9 @@ private fun DragHandleArea(
+@@ -1336,6 +1347,9 @@ private fun DragHandleArea(
              }
          }
          toolbar()
@@ -355,7 +373,7 @@ index db51fd14..a935b0cd 100644
      }
  }
  
-@@ -1512,7 +1524,8 @@ object BottomSheetDefaults {
+@@ -1649,7 +1663,8 @@ object BottomSheetDefaults {
      val TitleBottomGap = 12.dp
  
      /**
@@ -365,7 +383,7 @@ index db51fd14..a935b0cd 100644
       */
      val ToolbarButtonStroke: MaterialStrokeParams = MaterialStrokeParams(
          edgeAlpha = 0.5f,
-@@ -1520,6 +1533,27 @@ object BottomSheetDefaults {
+@@ -1657,6 +1672,27 @@ object BottomSheetDefaults {
          shadowFadeIn = 0.03f,
      )
  
@@ -393,7 +411,7 @@ index db51fd14..a935b0cd 100644
      /**
       * The visible padding the panel adds under its content, on top of [insideMargin]: none.
       *
-@@ -1629,6 +1663,7 @@ fun SheetActionButton(
+@@ -1766,6 +1802,7 @@ fun SheetActionButton(
          onClick = onClick,
          modifier = modifier,
          enabled = enabled,
@@ -401,7 +419,7 @@ index db51fd14..a935b0cd 100644
      ) {
          Box(
              modifier = Modifier.size(BottomSheetDefaults.ActionButtonSize),
-@@ -1665,6 +1700,7 @@ fun SheetCloseCapsule(
+@@ -1802,6 +1839,7 @@ fun SheetCloseCapsule(
          onClick = onClick,
          modifier = modifier,
          enabled = enabled,
@@ -409,7 +427,7 @@ index db51fd14..a935b0cd 100644
      ) {
          Box(
              modifier = Modifier
-@@ -1685,112 +1721,157 @@ fun SheetCloseCapsule(
+@@ -1822,112 +1860,157 @@ fun SheetCloseCapsule(
      }
  }
  
@@ -650,7 +668,7 @@ index db51fd14..a935b0cd 100644
  }
  
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/ListPopupLayout.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/ListPopupLayout.kt
-index ef347b00..ca2fed4c 100644
+index ef347b0..ca2fed4 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/ListPopupLayout.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/ListPopupLayout.kt
 @@ -47,7 +47,9 @@ import io.github.suqi8.coui.kmp.overlay.OverlayListPopup
@@ -692,7 +710,7 @@ index ef347b00..ca2fed4c 100644
              launch { pathProgress.animateTo(1f, ListPopupDefaults.PathEnterAnimationSpec) }
              launch { fractionProgress.animateTo(1f, ListPopupDefaults.FractionAnimationSpec) }
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowBottomSheet.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowBottomSheet.kt
-index de09b314..6ae23c41 100644
+index de09b31..6ae23c4 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowBottomSheet.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowBottomSheet.kt
 @@ -9,15 +9,22 @@ import androidx.compose.foundation.layout.displayCutout
@@ -762,7 +780,7 @@ index de09b314..6ae23c41 100644
              CompositionLocalProvider(
                  LocalDismissState provides {
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowListPopup.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowListPopup.kt
-index b75e4441..d01e5762 100644
+index 97d15a4..69ef65d 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowListPopup.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowListPopup.kt
 @@ -4,7 +4,12 @@ package io.github.suqi8.coui.kmp.window
@@ -818,6 +836,6 @@ index b75e4441..d01e5762 100644
          staticBackdrop = staticBackdrop,
          staticBackdropWindowSize = staticBackdropWindowSize,
 +        backdropReady = { !blurActive || hostBackdrop.value != null },
-         content = {
-             CompositionLocalProvider(
-                 LocalDismissState provides {
+         content = content,
+     )
+ }

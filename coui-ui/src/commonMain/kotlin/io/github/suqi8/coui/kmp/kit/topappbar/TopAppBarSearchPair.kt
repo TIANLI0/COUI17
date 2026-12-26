@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -66,7 +65,7 @@ internal fun TopAppBarSearchPair(
     deform: Boolean,
     animating: Boolean,
     capsule: Boolean,
-    contentRenderEffect: RenderEffect?,
+    contentRenderEffect: () -> RenderEffect?,
     action: @Composable () -> Unit,
     onActionClick: (() -> Unit)?,
     input: @Composable (Float) -> Unit,
@@ -77,7 +76,6 @@ internal fun TopAppBarSearchPair(
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val inputLayer = rememberGraphicsLayer()
     val actionLayer = rememberGraphicsLayer()
-    SideEffect { inputLayer.renderEffect = contentRenderEffect }
     val shape = style.capsuleShape
     val inputTouch = rememberCouiTouchMotion(deform)
     val inputPress = rememberCouiPressMotion()
@@ -91,22 +89,6 @@ internal fun TopAppBarSearchPair(
     // (which previously triggered a redundant second layout/draw pass on every animation frame).
     val geometryRef = remember { arrayOfNulls<CouiTopAppBarSearchPairGeometry>(1) }
     val actionBlurCache = remember { HashMap<Float, RenderEffect>(10) }
-    val actionBlur = if (preferFastAnimatingFloatingSurfaces) {
-        null
-    } else {
-        val fraction = progressProvider().coerceIn(0f, 1f)
-        val rawActionBlur = (1f - fraction) * 30f
-        val actionBlurRadius = if (rawActionBlur < 2f) 0f else (rawActionBlur / 4f).roundToInt() * 4f
-        remember(actionBlurRadius) {
-            if (actionBlurRadius > 0f && isKitRenderEffectSupported()) {
-                actionBlurCache.getOrPut(actionBlurRadius) {
-                    createBlurRenderEffect(actionBlurRadius, actionBlurRadius, TileMode.Decal)
-                }
-            } else {
-                null
-            }
-        }
-    }
     fun inputSurface(): CouiFloatingSurface {
         val frame = geometryRef[0] ?: return CouiFloatingSurface(androidx.compose.ui.geometry.Rect.Zero, visible = false)
         val bounds = frame.inputBounds.translate(Offset(inputTouch.translationX.value, inputTouch.translationY.value))
@@ -178,7 +160,7 @@ internal fun TopAppBarSearchPair(
         actionEnabled,
         animating,
         shape,
-        actionBlur,
+        actionBlurCache,
         action,
         progressProvider,
         actionLayer,
@@ -215,8 +197,21 @@ internal fun TopAppBarSearchPair(
                 ) {
                     Box(
                         Modifier.graphicsLayer {
-                            alpha = progressProvider().coerceIn(0f, 1f)
-                            renderEffect = actionBlur
+                            val fraction = progressProvider().coerceIn(0f, 1f)
+                            alpha = fraction
+                            renderEffect = if (preferFastAnimatingFloatingSurfaces) {
+                                null
+                            } else {
+                                val rawActionBlur = (1f - fraction) * 30f
+                                val actionBlurRadius = if (rawActionBlur < 2f) 0f else (rawActionBlur / 4f).roundToInt() * 4f
+                                if (actionBlurRadius > 0f && isKitRenderEffectSupported()) {
+                                    actionBlurCache.getOrPut(actionBlurRadius) {
+                                        createBlurRenderEffect(actionBlurRadius, actionBlurRadius, TileMode.Decal)
+                                    }
+                                } else {
+                                    null
+                                }
+                            }
                         },
                     ) { action() }
                 }
@@ -230,6 +225,7 @@ internal fun TopAppBarSearchPair(
         deform,
         shape,
         inputLayer,
+        contentRenderEffect,
         input,
     ) {
         @Composable {
@@ -251,7 +247,10 @@ internal fun TopAppBarSearchPair(
                         }
                     }.couiTouchMotion(inputTouch, deform).couiPressMotion(inputPress, enabled && active)
                         .then(inputLightInput)
-                        .drawWithContent { inputLayer.record { this@drawWithContent.drawContent() } }
+                        .drawWithContent {
+                            inputLayer.renderEffect = contentRenderEffect()
+                            inputLayer.record { this@drawWithContent.drawContent() }
+                        }
                         .clip(shape),
                 ) { input(finalInputWidthState.floatValue) }
             }

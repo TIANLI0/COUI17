@@ -241,47 +241,54 @@ fun DropdownImpl(
             }
         }
 
-        if (hint != null) {
-            Spacer(TitleEndGapModifier)
-            Box(HintCellModifier, contentAlignment = Alignment.Center) { hint() }
-        }
+        // Keep hint + trailing indicator grouped in one trailing Row so Arrangement.SpaceBetween
+        // places all extra width between the title and this group rather than splitting hint from check.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            if (hint != null) {
+                Spacer(TitleEndGapModifier)
+                Box(HintCellModifier, contentAlignment = Alignment.Center) { hint() }
+            }
 
-        if (indicator != null) {
-            Box(
-                modifier = if (hint != null) HintedCheckIconModifier else CheckIconBaseModifier,
-                contentAlignment = Alignment.Center,
-            ) {
-                indicator()
+            if (indicator != null) {
+                Box(
+                    modifier = if (hint != null) HintedCheckIconModifier else CheckIconBaseModifier,
+                    contentAlignment = Alignment.Center,
+                ) {
+                    indicator()
+                }
+            } else if (hasSubmenu) {
+                // COUI tints the expandable indicator via the status-icon selector
+                // (coui_popup_list_window_item_status_icon_tint_selector: couiColorLabelTertiary default,
+                // couiColorLabelTheme while expanded). The chevron is intentionally static —
+                // only the cloned header in the secondary popup rotates during expansion.
+                val chevronColor = when {
+                    !enabled -> dropdownColors.disabledContentColor
+                    isSelected -> dropdownColors.selectedContentColor
+                    else -> COUITheme.colorScheme.onSurfaceVariantActions
+                }
+                val chevronColorFilter = remember(chevronColor) {
+                    BlendModeColorFilter(chevronColor, BlendMode.SrcIn)
+                }
+                Image(
+                    modifier = if (hint != null) HintedChevronIconModifier else ChevronIconBaseModifier,
+                    imageVector = COUIIcons.Basic.ExpandableIndicator,
+                    colorFilter = chevronColorFilter,
+                    contentDescription = null,
+                )
+            } else {
+                val checkColorFilter = remember(checkColor) {
+                    BlendModeColorFilter(checkColor, BlendMode.SrcIn)
+                }
+                Image(
+                    modifier = if (hint != null) HintedCheckIconModifier else CheckIconBaseModifier,
+                    imageVector = LocalDropdownCheckIcon.current ?: COUIIcons.Basic.Check,
+                    colorFilter = checkColorFilter,
+                    contentDescription = null,
+                )
             }
-        } else if (hasSubmenu) {
-            // COUI tints the expandable indicator via the status-icon selector
-            // (coui_popup_list_window_item_status_icon_tint_selector: couiColorLabelTertiary default,
-            // couiColorLabelTheme while expanded). The chevron is intentionally static —
-            // only the cloned header in the secondary popup rotates during expansion.
-            val chevronColor = when {
-                !enabled -> dropdownColors.disabledContentColor
-                isSelected -> dropdownColors.selectedContentColor
-                else -> COUITheme.colorScheme.onSurfaceVariantActions
-            }
-            val chevronColorFilter = remember(chevronColor) {
-                BlendModeColorFilter(chevronColor, BlendMode.SrcIn)
-            }
-            Image(
-                modifier = if (hint != null) HintedChevronIconModifier else ChevronIconBaseModifier,
-                imageVector = COUIIcons.Basic.ExpandableIndicator,
-                colorFilter = chevronColorFilter,
-                contentDescription = null,
-            )
-        } else {
-            val checkColorFilter = remember(checkColor) {
-                BlendModeColorFilter(checkColor, BlendMode.SrcIn)
-            }
-            Image(
-                modifier = if (hint != null) HintedCheckIconModifier else CheckIconBaseModifier,
-                imageVector = LocalDropdownCheckIcon.current ?: COUIIcons.Basic.Check,
-                colorFilter = checkColorFilter,
-                contentDescription = null,
-            )
         }
     }
 }

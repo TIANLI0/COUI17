@@ -784,7 +784,7 @@ private fun RefreshHintSpinner(
     cycle: () -> Float,
 ) {
     Canvas(modifier = Modifier.size(size)) {
-        // 与 PullToRefresh.kt 保持完全一致的 132 原生 pull_down_loading.json 比例与相位。
+        // 与 PullToRefresh.kt 保持完全一致的 ColorOS 17 原生 pull_down_loading.json 比例与相位。
         rotate(rotation() + 180f) {
             drawRotatingSpinner(
                 cycle = cycle(),

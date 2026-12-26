@@ -16,6 +16,9 @@ object GalleryDensityDefaults {
     /** Android's baseline density (`DENSITY_MEDIUM`): 160 dpi is 1dp = 1px. */
     private val BaselineDpi = 160f
 
+    /** Shortest screen width above which the device is treated as a tablet rather than a phone. */
+    private val PhoneMaxShortEdgeDp = 600f
+
     /**
      * The dpi the ColorOS 17 Gallery pins its resources to, whatever display size the user picked.
      *
@@ -37,6 +40,34 @@ object GalleryDensityDefaults {
     fun densityDpi(physicalDpi: Int, shortEdgePx: Int, resolutionSwitch: Boolean): Int {
         if (!resolutionSwitch || shortEdgePx <= 0) return physicalDpi
         return (shortEdgePx / ShortEdgeDp * BaselineDpi).toInt()
+    }
+
+    /**
+     * Resolves the bar/gallery density dpi for the active Android display:
+     * - Tablets (`smallestWidthDp >= 600dp`) keep the panel's physical dpi on the default display
+     *   or the system density (`null`) on secondary displays.
+     * - Phones (`smallestWidthDp < 600dp`) use the Gallery's pinned density floored at a `360dp`
+     *   short edge on the default display so ColorOS devices (`PKT110`, `PLK110`) keep their exact
+     *   pixels while non-ColorOS 2K/QHD+ phones reporting lower panel dpi are lifted to `360dp`.
+     * - Secondary/virtual phone displays use their own `360dp` short-edge dpi.
+     */
+    internal fun resolveDpi(
+        physicalDpi: Int?,
+        shortEdgePx: Int,
+        displayDensity: Float,
+        smallestWidthDp: Float,
+        resolutionSwitch: Boolean,
+        isDefaultDisplay: Boolean,
+    ): Int? {
+        if (shortEdgePx <= 0 || smallestWidthDp >= PhoneMaxShortEdgeDp) {
+            return if (isDefaultDisplay) physicalDpi else null
+        }
+        val shortEdge360Dpi = (shortEdgePx / ShortEdgeDp * BaselineDpi).toInt()
+        if (!isDefaultDisplay) return shortEdge360Dpi
+        val fallbackPanelDpi = (displayDensity * BaselineDpi).toInt()
+        val galleryDpi = physicalDpi?.let { densityDpi(it, shortEdgePx, resolutionSwitch) }
+            ?: fallbackPanelDpi
+        return maxOf(galleryDpi, shortEdge360Dpi)
     }
 }
 

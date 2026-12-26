@@ -19,6 +19,7 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -337,19 +338,6 @@ fun Modifier.cardExpandBackdrop(
             }
         }
         .graphicsLayer {
-            if (!active() || !useBlurTier) {
-                renderEffect = null
-                return@graphicsLayer
-            }
-            val p = progress().coerceIn(0f, 1f)
-            applyCardExpandBackdropBlur(
-                calculateCardExpandBackdropBlurRadiusPx(
-                    progress = p,
-                    maxBlurRadiusPx = maxBlurRadiusPx,
-                ),
-            )
-        }
-        .graphicsLayer {
             transformOrigin = TransformOrigin.Center
             if (!active() || !useBlurTier) {
                 scaleX = 1f
@@ -363,6 +351,19 @@ fun Modifier.cardExpandBackdrop(
             )
             scaleX = scale
             scaleY = scale
+        }
+        .graphicsLayer {
+            if (!active() || !useBlurTier) {
+                renderEffect = null
+                return@graphicsLayer
+            }
+            val p = progress().coerceIn(0f, 1f)
+            applyCardExpandBackdropBlur(
+                calculateCardExpandBackdropBlurRadiusPx(
+                    progress = p,
+                    maxBlurRadiusPx = maxBlurRadiusPx,
+                ),
+            )
         }
 }
 
@@ -386,6 +387,20 @@ private class CardExpandMpsBackdropState {
     }
 }
 
+private class CardExpandNativeBackdropState {
+    var capturedWidth: Int = 0
+    var capturedHeight: Int = 0
+    var capturedMaxRadiusPx: Float = 0f
+    var hasCaptured: Boolean = false
+
+    fun clear() {
+        capturedWidth = 0
+        capturedHeight = 0
+        capturedMaxRadiusPx = 0f
+        hasCaptured = false
+    }
+}
+
 /**
  * Offscreen backdrop blur path used on Android API 31+ and Skiko/Darwin:
  * - On Apple Darwin (iOS/macOS), captures the underlying content once into three hardware
@@ -404,12 +419,31 @@ internal fun Modifier.cardExpandDownscaledBackdrop(
 ): Modifier {
     val blurLayer = rememberGraphicsLayer()
     val mpsState = remember { CardExpandMpsBackdropState() }
+    val nativeState = remember { CardExpandNativeBackdropState() }
+    val sourceLayer = rememberGraphicsLayer()
+    val midBlurLayer = rememberGraphicsLayer()
+    val fullBlurLayer = rememberGraphicsLayer()
     val frozenHolder = LocalFrozenSnapshotHolder.current
     return drawWithContent {
         if (!active()) {
             mpsState.clear()
+            nativeState.clear()
             if (!blurLayer.isReleased && blurLayer.renderEffect != null) {
                 blurLayer.renderEffect = null
+            }
+            if (!sourceLayer.isReleased) {
+                sourceLayer.alpha = 1f
+                sourceLayer.compositingStrategy = CompositingStrategy.Auto
+            }
+            if (!midBlurLayer.isReleased) {
+                midBlurLayer.alpha = 1f
+                midBlurLayer.renderEffect = null
+                midBlurLayer.compositingStrategy = CompositingStrategy.Auto
+            }
+            if (!fullBlurLayer.isReleased) {
+                fullBlurLayer.alpha = 1f
+                fullBlurLayer.renderEffect = null
+                fullBlurLayer.compositingStrategy = CompositingStrategy.Auto
             }
             drawContent()
             return@drawWithContent
@@ -423,6 +457,106 @@ internal fun Modifier.cardExpandDownscaledBackdrop(
             progress = p,
             minScale = minScale,
         )
+
+        if (couiUsesNativeOffscreenLayerCache) {
+            val srcW = size.width.roundToInt().coerceAtLeast(1)
+            val srcH = size.height.roundToInt().coerceAtLeast(1)
+            val canCapture = !sourceLayer.isReleased &&
+                !midBlurLayer.isReleased &&
+                !fullBlurLayer.isReleased &&
+                size.width >= 1f &&
+                size.height >= 1f
+            if (canCapture && blurRadiusPx > CardExpandTransitionDefaults.BACKDROP_BLUR_THRESHOLD_PX) {
+                val needsCapture = !nativeState.hasCaptured ||
+                    nativeState.capturedWidth != srcW ||
+                    nativeState.capturedHeight != srcH ||
+                    nativeState.capturedMaxRadiusPx != maxBlurRadiusPx
+                if (needsCapture) {
+                    val halfW = (srcW * 0.5f).roundToInt().coerceAtLeast(1)
+                    val halfH = (srcH * 0.5f).roundToInt().coerceAtLeast(1)
+                    val halfScaleX = halfW / srcW.toFloat()
+                    val halfScaleY = halfH / srcH.toFloat()
+                    sourceLayer.compositingStrategy = CompositingStrategy.Offscreen
+                    sourceLayer.renderEffect = null
+                    sourceLayer.setRectOutline(Offset.Zero, Size(srcW.toFloat(), srcH.toFloat()))
+                    sourceLayer.clip = true
+                    sourceLayer.record(size = IntSize(srcW, srcH)) {
+                        this@drawWithContent.drawContent()
+                    }
+
+                    midBlurLayer.compositingStrategy = CompositingStrategy.Offscreen
+                    midBlurLayer.clip = true
+                    midBlurLayer.setRectOutline(Offset.Zero, Size(halfW.toFloat(), halfH.toFloat()))
+                    midBlurLayer.renderEffect = createDirectBackdropBlurRenderEffect(maxBlurRadiusPx * 0.40f * 0.5f)
+                    midBlurLayer.record(size = IntSize(halfW, halfH)) {
+                        withTransform({ scale(halfScaleX, halfScaleY, Offset.Zero) }) {
+                            drawLayer(sourceLayer)
+                        }
+                    }
+
+                    fullBlurLayer.compositingStrategy = CompositingStrategy.Offscreen
+                    fullBlurLayer.clip = true
+                    fullBlurLayer.setRectOutline(Offset.Zero, Size(halfW.toFloat(), halfH.toFloat()))
+                    fullBlurLayer.renderEffect = createDirectBackdropBlurRenderEffect(maxBlurRadiusPx * 0.5f)
+                    fullBlurLayer.record(size = IntSize(halfW, halfH)) {
+                        withTransform({ scale(halfScaleX, halfScaleY, Offset.Zero) }) {
+                            drawLayer(sourceLayer)
+                        }
+                    }
+                    sourceLayer.alpha = 1f
+                    nativeState.capturedWidth = srcW
+                    nativeState.capturedHeight = srcH
+                    nativeState.capturedMaxRadiusPx = maxBlurRadiusPx
+                    nativeState.hasCaptured = true
+                }
+            }
+
+            withTransform({
+                if (backdropScale != 1f) scale(backdropScale, backdropScale, center)
+            }) {
+                if (!nativeState.hasCaptured) {
+                    this@drawWithContent.drawContent()
+                } else {
+                    val halfW = nativeState.capturedWidth / 2f
+                    val halfH = nativeState.capturedHeight / 2f
+                    val upscaleX = nativeState.capturedWidth / halfW
+                    val upscaleY = nativeState.capturedHeight / halfH
+                    if (p <= BACKDROP_LIGHT_PIVOT) {
+                        sourceLayer.alpha = 1f
+                        drawLayer(sourceLayer)
+                        val t = (p / BACKDROP_LIGHT_PIVOT).coerceIn(0f, 1f)
+                        midBlurLayer.alpha = t
+                        if (t > 0.005f) {
+                            withTransform({ scale(upscaleX, upscaleY, Offset.Zero) }) {
+                                drawLayer(midBlurLayer)
+                            }
+                        }
+                    } else {
+                        midBlurLayer.alpha = 1f
+                        withTransform({ scale(upscaleX, upscaleY, Offset.Zero) }) {
+                            drawLayer(midBlurLayer)
+                        }
+                        val t = ((p - BACKDROP_LIGHT_PIVOT) / (1f - BACKDROP_LIGHT_PIVOT)).coerceIn(0f, 1f)
+                        fullBlurLayer.alpha = t
+                        if (t > 0.005f) {
+                            withTransform({ scale(upscaleX, upscaleY, Offset.Zero) }) {
+                                drawLayer(fullBlurLayer)
+                            }
+                        }
+                    }
+                }
+            }
+
+            val scrimAlpha = calculateCardExpandBackdropScrimAlpha(
+                progress = p,
+                maxAlpha = scrimMaxAlpha,
+            )
+            if (scrimAlpha > 0f) {
+                drawRect(color = scrimColor, alpha = scrimColor.alpha * scrimAlpha)
+            }
+            return@drawWithContent
+        }
+
         val canRecordDownscaled = blurRadiusPx > CardExpandTransitionDefaults.BACKDROP_BLUR_THRESHOLD_PX &&
             !blurLayer.isReleased &&
             size.width >= 1f &&

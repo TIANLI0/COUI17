@@ -1,8 +1,8 @@
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt
-index 7f6fccd0..29d79516 100644
+index 4513773..3d9d174 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/BottomSheetContentLayout.kt
-@@ -52,6 +52,7 @@ import androidx.compose.runtime.snapshotFlow
+@@ -53,6 +53,7 @@ import androidx.compose.runtime.snapshotFlow
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.Modifier
  import androidx.compose.ui.draw.clip
@@ -10,7 +10,7 @@ index 7f6fccd0..29d79516 100644
  import androidx.compose.ui.draw.drawBehind
  import androidx.compose.ui.draw.drawWithCache
  import androidx.compose.ui.draw.drawWithContent
-@@ -227,12 +228,12 @@ internal fun BottomSheetContentLayout(
+@@ -241,12 +242,12 @@ internal fun BottomSheetContentLayout(
          // with a one-shot read (no recomposition subscription).
          val containerPx = windowInfo.containerSize.height.toFloat()
          val peekPx = with(density) { PanelPeekHeight.toPx() }
@@ -24,7 +24,7 @@ index 7f6fccd0..29d79516 100644
              animationProgress.animateTo(
                  targetValue = 1f,
                  animationSpec = couiPanelSlideSpring(
-@@ -248,6 +249,7 @@ internal fun BottomSheetContentLayout(
+@@ -262,6 +263,7 @@ internal fun BottomSheetContentLayout(
                  // Sheet already dragged off-screen — snap immediately
                  animationProgress.snapTo(0f)
              } else {
@@ -32,44 +32,73 @@ index 7f6fccd0..29d79516 100644
                  // Button/back dismiss — animate normally
                  animationProgress.animateTo(
                      targetValue = 0f,
-@@ -377,10 +379,7 @@ internal fun BottomSheetContentLayout(
-         ) {
-             val sheetModifier = modifier.graphicsLayer {
-                 val progress = animationProgress.value
--                val currentHeight = sheetHeightPx.intValue.toFloat()
--                val windowHeightPx = windowInfo.containerSize.height.toFloat()
--                val baseOffset = if (currentHeight > 0) currentHeight else windowHeightPx
--                translationY = baseOffset * (1f - progress) + dragOffsetY.value
-+                translationY = size.height * (1f - progress) + dragOffsetY.value
-             }
+@@ -423,10 +425,7 @@ internal fun BottomSheetContentLayout(
+                 ) {
+                     val sheetModifier = modifier.graphicsLayer {
+                         val progress = animationProgress.value
+-                        val currentHeight = sheetHeightPx.intValue.toFloat()
+-                        val windowHeightPx = windowInfo.containerSize.height.toFloat()
+-                        val baseOffset = if (currentHeight > 0) currentHeight else windowHeightPx
+-                        translationY = baseOffset * (1f - progress) + dragOffsetY.value
++                        translationY = size.height * (1f - progress) + dragOffsetY.value
+                     }
  
-             BottomSheetContent(
-@@ -868,15 +867,15 @@ private fun BottomSheetColumn(
-                 dragSnapChannel = dragSnapChannel,
-                 onSettle = onSettle,
-                 onUpdateAlpha = onUpdateAlpha,
--            )
--
--            if (title != null || subtitle != null || startAction != null || endAction != null) {
--                TitleAndActionsRow(
--                    title = title,
--                    subtitle = subtitle,
--                    startAction = startAction,
--                    endAction = endAction,
+                     BottomSheetContent(
+@@ -950,19 +949,6 @@ private fun BottomSheetColumn(
+                     .padding(horizontal = insideMargin.width)
+                     .then(bottomPaddingModifier),
+             ) {
+-                DragHandleArea(
+-                    dragHandleColor = dragHandleColor,
+-                    showDragHandle = showDragHandle,
+-                    allowDismiss = allowDismiss,
+-                    draggable = draggable,
+-                    pullUpLimitPx = pullUpLimitPxProvider,
+-                    dragOffsetY = dragOffsetY,
+-                    coroutineScope = coroutineScope,
+-                    dragSnapChannel = dragSnapChannel,
+-                    onSettle = onSettle,
+-                    onUpdateAlpha = onUpdateAlpha,
 -                )
-+            ) {
-+                if (title != null || subtitle != null || startAction != null || endAction != null) {
-+                    TitleAndActionsRow(
-+                        title = title,
-+                        subtitle = subtitle,
-+                        startAction = startAction,
-+                        endAction = endAction,
-+                    )
-+                }
-             }
+-
+                 val panelHostColor = if (outerBackdrop != null && isBlurEnabled()) {
+                     Color(0xFFF0F0F0)
+                 } else {
+@@ -975,13 +961,26 @@ private fun BottomSheetColumn(
+                     LocalCouiToolbarSampleBlurRadius provides 0f,
+                     LocalButtonHostColor provides panelHostColor,
+                 ) {
+-                    if (title != null || subtitle != null || startAction != null || endAction != null) {
+-                        TitleAndActionsRow(
+-                            title = title,
+-                            subtitle = subtitle,
+-                            startAction = startAction,
+-                            endAction = endAction,
+-                        )
++                    DragHandleArea(
++                        dragHandleColor = dragHandleColor,
++                        showDragHandle = showDragHandle,
++                        allowDismiss = allowDismiss,
++                        draggable = draggable,
++                        pullUpLimitPx = pullUpLimitPxProvider,
++                        dragOffsetY = dragOffsetY,
++                        coroutineScope = coroutineScope,
++                        dragSnapChannel = dragSnapChannel,
++                        onSettle = onSettle,
++                        onUpdateAlpha = onUpdateAlpha,
++                    ) {
++                        if (title != null || subtitle != null || startAction != null || endAction != null) {
++                            TitleAndActionsRow(
++                                title = title,
++                                subtitle = subtitle,
++                                startAction = startAction,
++                                endAction = endAction,
++                            )
++                        }
+                     }
  
-             val panelHostColor = if (LocalBackdrop.current != null && isBlurEnabled()) {
-@@ -930,7 +929,7 @@ internal fun BottomSheetScrollableBody(
+                     BottomSheetScrollableBody(
+@@ -1030,7 +1029,7 @@ internal fun BottomSheetScrollableBody(
      content: @Composable () -> Unit,
  ) {
      Column(
@@ -78,7 +107,7 @@ index 7f6fccd0..29d79516 100644
              if (topScrollBlur) {
                  Modifier.bottomSheetTopFadeEdge(
                      scrollFraction = scrollFraction,
-@@ -1105,6 +1104,7 @@ private fun DragHandleArea(
+@@ -1242,6 +1241,7 @@ private fun DragHandleArea(
      dragSnapChannel: Channel<Float>,
      onSettle: (velocity: Float) -> Unit,
      onUpdateAlpha: (Float) -> Unit,
@@ -86,7 +115,7 @@ index 7f6fccd0..29d79516 100644
  ) {
      val pressAlpha = remember { Animatable(0f) }
      val squircleEnabled = isSquircleEnabled()
-@@ -1117,25 +1117,13 @@ private fun DragHandleArea(
+@@ -1254,25 +1254,13 @@ private fun DragHandleArea(
      // row keeps the same offset from the panel edge as a handled panel.
      val stripHeight = if (showDragHandle) 24.dp else HiddenHandleStripHeight
  
@@ -113,7 +142,7 @@ index 7f6fccd0..29d79516 100644
                          .draggable(
                              orientation = Orientation.Vertical,
                              state = rememberDraggableState { dragAmount ->
-@@ -1168,32 +1156,49 @@ private fun DragHandleArea(
+@@ -1305,32 +1293,49 @@ private fun DragHandleArea(
                      Modifier
                  },
              )
@@ -188,7 +217,7 @@ index 7f6fccd0..29d79516 100644
  }
  
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/ListPopupLayout.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/ListPopupLayout.kt
-index 38b3844e..ef347b00 100644
+index 38b3844..ef347b0 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/ListPopupLayout.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/ListPopupLayout.kt
 @@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize

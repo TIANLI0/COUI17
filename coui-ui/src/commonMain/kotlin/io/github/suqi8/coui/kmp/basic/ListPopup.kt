@@ -48,13 +48,13 @@ import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
@@ -1588,6 +1588,16 @@ internal val PopupStrokeLight = MaterialStrokeParams(edgeAlpha = 0.9f, edgeWidth
 internal val PopupStrokeDark = MaterialStrokeParams(edgeAlpha = 0.4f, edgeWidth = 2.dp, shadowFadeIn = 0.1f)
 
 /**
+ * Press-following menu spotlight matching COUI-Kit's `CouiMenuMaterial`: `TranslucentLarge1` is
+ * rendered inside a transparent foreground `Offscreen` layer with `Overlay` and composited
+ * `SrcOver` onto the blurred panel. Evaluating `Overlay` over an empty layer collapses to `Src`
+ * (`lighting`, `alpha`), so compositing `SrcOver` directly over the panel gives the identical
+ * illumination without allocating an extra full-panel offscreen layer (and keeps dark-mode glow
+ * visible instead of darkening near `#333333`).
+ */
+internal fun popupMenuSpotLightParams(isDark: Boolean): SpotLightParams = SpotLightDefaults.translucentLarge1(isDark).copy(blendMode = BlendMode.SrcOver)
+
+/**
  * The popup blur as the compositor renders it: Gaussian-equivalent sigma in pixels.
  *
  * `RoundFrameLayout.DEFAULT_BLUR_RADIUS_PX = 160` is **not** a Gaussian radius. `RoundFrameLayout
@@ -2203,10 +2213,9 @@ fun ListPopupContent(
                 // A closing panel keeps shrinking into its anchor; a drag that lands on it while it
                 // does belongs to the page beneath, so the disabled card must not catch the touch.
                 hitTestWhenDisabled = false,
-                // The captured-page glass is the same material, so it keeps the press light too.
-                lightEnabled = glassBackdrop != null || snapshotBackdrop != null,
+                lightEnabled = materialEdgeActive,
                 shape = glassShape,
-                lightParams = SpotLightDefaults.translucentLarge1(isDark),
+                lightParams = popupMenuSpotLightParams(isDark),
                 surface = Modifier
                     .popupOpacity(alphaProgress)
                     .dropShadow(shape = glassShape, shadow = PopupShadow)

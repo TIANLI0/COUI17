@@ -6,6 +6,7 @@ package io.github.suqi8.coui.kmp.kit.motion
 
 import androidx.compose.runtime.State
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -171,6 +172,7 @@ internal class CouiSpring(
         onUpdate()
         if (token != frameToken) {
             if (isRunning) scheduleNextFrame()
+            Snapshot.sendApplyNotifications()
             return
         }
         if (settled) {
@@ -181,6 +183,7 @@ internal class CouiSpring(
         } else if (isRunning) {
             scheduleNextFrame()
         }
+        Snapshot.sendApplyNotifications()
     }
 
     private fun scheduleNextFrame() {

@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Path
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.sqrt
 
 /** Shared default constants for every squircle API in this module. */
 object SquircleDefaults {
@@ -99,6 +100,18 @@ internal fun squircleControl(weight: Float): Float = when (weight) {
         val exponent = max(2f, weight)
         1f - (8f * (1f - 2f.pow(-1f / exponent)) - 1f) / 3f
     }
+}
+
+/**
+ * Radius multiplier for the smallest circular corner that contains a G2 superellipse corner.
+ * At 45 degrees this makes the hardware RRect reach the same boundary as the shader field.
+ */
+internal fun squircleCircumscribingCircleFactor(weight: Float): Float {
+    val exponent = max(2f, weight)
+    return (
+        (1.0 - 2.0.pow(-1.0 / exponent)) /
+            (1.0 - 1.0 / sqrt(2.0))
+        ).toFloat().coerceIn(0f, 1f)
 }
 
 /** The [SQUIRCLE_CONTROL] counterpart for a circular arc: the cubic quarter-circle constant. */

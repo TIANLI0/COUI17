@@ -120,14 +120,6 @@ fun WindowListPopup(
         staticBackdrop = staticBackdrop,
         staticBackdropWindowSize = staticBackdropWindowSize,
         backdropReady = { !blurActive || hostBackdrop.value != null },
-        content = {
-            CompositionLocalProvider(
-                LocalDismissState provides {
-                    currentOnDismissRequest.value?.invoke()
-                },
-            ) {
-                content()
-            }
-        },
+        content = content,
     )
 }

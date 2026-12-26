@@ -6,6 +6,8 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollScope
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -21,13 +23,24 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
 
-private const val LAZY_FAST_JUMP_THRESHOLD = 20
+private const val MAX_CRUISE_SCREENS_PER_SEC = 12.0f
+private const val RAMP_UP_SECONDS = 0.03f
+private const val DECEL_TAU_SECONDS = 0.06f
+private const val MAX_DECEL_SECONDS = 0.045f
+private const val MIN_FINISH_SPEED_PX_PER_SEC = 360f
+private const val SNAP_EPSILON_PX = 2f
+private const val MIN_FAST_JUMP_ITEMS = 3
+private const val MAX_FAST_JUMP_ITEMS = 6
 
 /**
  * Coordinates tap-to-scroll-to-top across a screen's top app bar, platform status bar events,
@@ -192,11 +205,7 @@ fun BindScrollToTop(
     enabled: Boolean = true,
 ) {
     RegisterScrollToTop(enabled = enabled) {
-        if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) return@RegisterScrollToTop
-        if (state.firstVisibleItemIndex > LAZY_FAST_JUMP_THRESHOLD) {
-            state.scrollToItem(LAZY_FAST_JUMP_THRESHOLD)
-        }
-        state.animateScrollToItem(0)
+        state.smoothScrollToTop()
     }
 }
 
@@ -207,11 +216,7 @@ fun BindScrollToTop(
     enabled: Boolean = true,
 ) {
     RegisterScrollToTop(enabled = enabled) {
-        if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) return@RegisterScrollToTop
-        if (state.firstVisibleItemIndex > LAZY_FAST_JUMP_THRESHOLD) {
-            state.scrollToItem(LAZY_FAST_JUMP_THRESHOLD)
-        }
-        state.animateScrollToItem(0)
+        state.smoothScrollToTop()
     }
 }
 
@@ -222,11 +227,157 @@ fun BindScrollToTop(
     enabled: Boolean = true,
 ) {
     RegisterScrollToTop(enabled = enabled) {
-        if (state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0) return@RegisterScrollToTop
-        if (state.firstVisibleItemIndex > LAZY_FAST_JUMP_THRESHOLD) {
-            state.scrollToItem(LAZY_FAST_JUMP_THRESHOLD)
+        state.smoothScrollToTop()
+    }
+}
+
+/**
+ * Smoothly scrolls this [LazyListState] to item 0 in a single continuous velocity phase.
+ *
+ * Avoids Compose's built-in `animateScrollToItem(0)` mid-flight restart when item 0 is much taller
+ * than items further down or when the scroll distance crosses Compose's estimation threshold.
+ */
+suspend fun LazyListState.smoothScrollToTop() {
+    runSmoothScrollToTop(
+        firstVisibleIndex = { firstVisibleItemIndex },
+        firstVisibleOffset = { firstVisibleItemScrollOffset },
+        visibleItemCount = { layoutInfo.visibleItemsInfo.size },
+        viewportMainAxisSize = {
+            val info = layoutInfo
+            if (info.orientation == Orientation.Horizontal) info.viewportSize.width else info.viewportSize.height
+        },
+        itemZeroMainAxisOffset = { layoutInfo.visibleItemsInfo.firstOrNull { it.index == 0 }?.offset },
+        scrollToItem = { scrollToItem(it) },
+        runScroll = { block -> scroll(block = block) },
+    )
+}
+
+/**
+ * Smoothly scrolls this [LazyGridState] to item 0 in a single continuous velocity phase.
+ */
+suspend fun LazyGridState.smoothScrollToTop() {
+    runSmoothScrollToTop(
+        firstVisibleIndex = { firstVisibleItemIndex },
+        firstVisibleOffset = { firstVisibleItemScrollOffset },
+        visibleItemCount = { layoutInfo.visibleItemsInfo.size },
+        viewportMainAxisSize = {
+            val info = layoutInfo
+            if (info.orientation == Orientation.Horizontal) info.viewportSize.width else info.viewportSize.height
+        },
+        itemZeroMainAxisOffset = {
+            val info = layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == 0 }
+            if (info.orientation == Orientation.Horizontal) item?.offset?.x else item?.offset?.y
+        },
+        scrollToItem = { scrollToItem(it) },
+        runScroll = { block -> scroll(block = block) },
+    )
+}
+
+/**
+ * Smoothly scrolls this [LazyStaggeredGridState] to item 0 in a single continuous velocity phase.
+ */
+suspend fun LazyStaggeredGridState.smoothScrollToTop() {
+    runSmoothScrollToTop(
+        firstVisibleIndex = { firstVisibleItemIndex },
+        firstVisibleOffset = { firstVisibleItemScrollOffset },
+        visibleItemCount = { layoutInfo.visibleItemsInfo.size },
+        viewportMainAxisSize = {
+            val info = layoutInfo
+            if (info.orientation == Orientation.Horizontal) info.viewportSize.width else info.viewportSize.height
+        },
+        itemZeroMainAxisOffset = {
+            val info = layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == 0 }
+            if (info.orientation == Orientation.Horizontal) item?.offset?.x else item?.offset?.y
+        },
+        scrollToItem = { scrollToItem(it) },
+        runScroll = { block -> scroll(block = block) },
+    )
+}
+
+private suspend fun runSmoothScrollToTop(
+    firstVisibleIndex: () -> Int,
+    firstVisibleOffset: () -> Int,
+    visibleItemCount: () -> Int,
+    viewportMainAxisSize: () -> Int,
+    itemZeroMainAxisOffset: () -> Int?,
+    scrollToItem: suspend (Int) -> Unit,
+    runScroll: suspend (suspend ScrollScope.() -> Unit) -> Unit,
+) {
+    if (firstVisibleIndex() == 0 && firstVisibleOffset() == 0) return
+
+    val jumpIndex = (visibleItemCount().coerceAtLeast(1) + 1)
+        .coerceIn(MIN_FAST_JUMP_ITEMS, MAX_FAST_JUMP_ITEMS)
+    if (firstVisibleIndex() > jumpIndex) {
+        scrollToItem(jumpIndex)
+    }
+
+    runScroll {
+        val viewportPx = viewportMainAxisSize().coerceAtLeast(1000).toFloat()
+        val maxSpeed = viewportPx * MAX_CRUISE_SCREENS_PER_SEC
+        val maxAccel = maxSpeed / RAMP_UP_SECONDS
+        val maxDecel = maxSpeed / MAX_DECEL_SECONDS
+
+        var speed = 0f
+        var elapsedSec = 0f
+        var lastFrameNanos = 0L
+        var stalledFrames = 0
+
+        while (true) {
+            val frameNanos = withFrameNanos { it }
+            val dt = if (lastFrameNanos == 0L) {
+                1f / 120f
+            } else {
+                ((frameNanos - lastFrameNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+            }
+            lastFrameNanos = frameNanos
+            elapsedSec += dt
+
+            val item0Offset = itemZeroMainAxisOffset()
+            val exactRemaining = item0Offset?.let { (-it).toFloat() }
+            if (exactRemaining != null && exactRemaining <= SNAP_EPSILON_PX) {
+                if (exactRemaining > 0.01f) {
+                    scrollBy(-exactRemaining)
+                }
+                break
+            }
+
+            val desiredSpeed = if (exactRemaining != null) {
+                (exactRemaining / DECEL_TAU_SECONDS).coerceIn(MIN_FINISH_SPEED_PX_PER_SEC, maxSpeed)
+            } else if (firstVisibleIndex() <= 1 && firstVisibleOffset() < viewportPx * 0.45f) {
+                // Ease slightly right before item 0 enters the viewport so a short header item
+                // still lands softly, without braking hard ahead of a tall post body.
+                maxSpeed * 0.65f
+            } else {
+                maxSpeed
+            }
+
+            val rampFactor = (elapsedSec / RAMP_UP_SECONDS).coerceIn(0.25f, 1f)
+            val targetSpeed = desiredSpeed * rampFactor
+
+            speed = when {
+                targetSpeed > speed -> min(targetSpeed, speed + maxAccel * dt)
+                exactRemaining != null -> max(targetSpeed, speed - maxDecel * dt)
+                else -> max(targetSpeed, speed - (maxDecel * 0.6f) * dt)
+            }
+
+            val rawStep = speed * dt
+            val step = if (exactRemaining != null) min(rawStep, exactRemaining) else rawStep
+            if (step <= 0.01f) break
+
+            val consumed = scrollBy(-step)
+            if (abs(consumed) < 0.5f) {
+                stalledFrames += 1
+                if (stalledFrames >= 2) break
+            } else {
+                stalledFrames = 0
+            }
         }
-        state.animateScrollToItem(0)
+    }
+
+    if (firstVisibleIndex() == 0 && firstVisibleOffset() in 1..4) {
+        scrollToItem(0)
     }
 }
 

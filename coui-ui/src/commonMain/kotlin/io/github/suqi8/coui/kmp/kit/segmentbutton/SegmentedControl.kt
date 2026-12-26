@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -42,7 +44,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Canvas
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -50,6 +51,7 @@ import androidx.compose.ui.graphics.ImageBitmapConfig
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
@@ -208,6 +210,9 @@ internal fun SegmentedControl(
     val edgePaint = remember { Paint().apply { isAntiAlias = true } }
     val indicatorShape: Shape = remember(cornerRadius) {
         if (cornerRadius.isSpecified) SegmentIndicatorShape(cornerRadius) else CouiCapsuleShape
+    }
+    val segmentClipShape: Shape = remember(cornerRadius) {
+        if (cornerRadius.isSpecified) RoundedCornerShape(cornerRadius) else CircleShape
     }
     val containerShape: Shape = CouiCapsuleShape
     val useGlassLightShadow = !dark && effectiveBackdrop != null &&
@@ -371,6 +376,7 @@ internal fun SegmentedControl(
                 bounds = bounds,
                 light = light,
                 contentOffsetX = contentOffsetX,
+                scrolls = scrolls,
             )
         } else {
             Modifier
@@ -396,8 +402,23 @@ internal fun SegmentedControl(
                         addOutline(containerShape.createOutline(size, layoutDirection, this@drawWithCache))
                     }
                     onDrawWithContent {
-                        clipPath(background) {
-                            drawRect(containerColor)
+                        if (scrolls) {
+                            clipPath(background) {
+                                drawRect(containerColor)
+                                drawSegmentIndicator(
+                                    motion.rect(geometry, indicatorPress.scale.value).translate(contentOffsetX(), 0f),
+                                    geometry.height,
+                                    cornerRadius,
+                                    indicatorShape,
+                                    indicatorDrawing,
+                                    null,
+                                    edgePaint,
+                                    dark,
+                                    indicatorColor,
+                                )
+                            }
+                        } else {
+                            drawPath(background, containerColor)
                             drawSegmentIndicator(
                                 motion.rect(geometry, indicatorPress.scale.value).translate(contentOffsetX(), 0f),
                                 geometry.height,
@@ -565,7 +586,7 @@ internal fun SegmentedControl(
                                     scaleX = labelPresses[index].scale.value
                                     scaleY = labelPresses[index].scale.value
                                 }
-                                .clip(indicatorShape)
+                                .clip(segmentClipShape)
                                 .couiButtonFeedback(dark, itemInteractionSource, enabled, pressFeedback = false)
                                 .semantics(mergeDescendants = true) {
                                     role = Role.Tab
@@ -681,6 +702,7 @@ private fun floatingGlassSurface(
     bounds: IntSize,
     light: (DrawScope.() -> Unit)?,
     contentOffsetX: () -> Float,
+    scrolls: Boolean,
 ): Modifier {
     val contourEnabled = contour != null && LocalCouiContourGlowEnabled.current
     val material = remember(dark) { CouiSegmentedControlDefaults.material(dark) }
@@ -703,7 +725,23 @@ private fun floatingGlassSurface(
                 translate(tx, ty)
                 scale(sx, sy, center)
             }) {
-                clipPath(clip) {
+                if (scrolls || light != null) {
+                    clipPath(clip) {
+                        drawSegmentIndicator(
+                            motion.rect(geometry, indicatorPress.scale.value).translate(contentOffsetX(), 0f),
+                            geometry.height,
+                            cornerRadius,
+                            indicatorShape,
+                            indicatorDrawing,
+                            contour,
+                            edgePaint,
+                            dark,
+                            indicatorColor,
+                        )
+                        // Blends onto the rendered material directly without passing through the content layer.
+                        light?.invoke(this)
+                    }
+                } else {
                     drawSegmentIndicator(
                         motion.rect(geometry, indicatorPress.scale.value).translate(contentOffsetX(), 0f),
                         geometry.height,
@@ -715,8 +753,6 @@ private fun floatingGlassSurface(
                         dark,
                         indicatorColor,
                     )
-                    // Blends onto the rendered material directly without passing through the content layer.
-                    light?.invoke(this)
                 }
             }
         },
@@ -761,14 +797,19 @@ private class SegmentIndicatorDrawing(
         private set
     var shadowPath = Path()
         private set
+    var shadowDiffPath = Path()
+        private set
     var shadow: Brush? = null
         private set
 
     fun update(next: Size, nextShadow: Size, nextShadowDy: Float, shape: Shape, scope: DrawScope) {
         val shapeChanged = lastShape != shape
         lastShape = shape
+        var pathChanged = false
+        var shadowChanged = false
         if (size != next || shapeChanged) {
             size = next
+            pathChanged = true
             path = Path().apply { addOutline(shape.createOutline(next, scope.layoutDirection, scope)) }
             shadow = Brush.radialGradient(
                 listOf(shadowColor, shadowEndColor),
@@ -779,11 +820,19 @@ private class SegmentIndicatorDrawing(
         if (shadowSize != nextShadow || shadowDy != nextShadowDy || shapeChanged) {
             shadowSize = nextShadow
             shadowDy = nextShadowDy
+            shadowChanged = true
             shadowPath = if (nextShadow.width > 0f && nextShadow.height > 0f) {
                 Path().apply {
                     addOutline(shape.createOutline(nextShadow, scope.layoutDirection, scope))
                     translate(Offset(0f, nextShadowDy))
                 }
+            } else {
+                Path()
+            }
+        }
+        if (pathChanged || shadowChanged) {
+            shadowDiffPath = if (nextShadow.width > 0f && nextShadow.height > 0f) {
+                Path().apply { op(shadowPath, path, PathOperation.Difference) }
             } else {
                 Path()
             }
@@ -809,24 +858,22 @@ private fun DrawScope.drawSegmentIndicator(
     drawing.update(rect.size, shadowSize, shadowDy, shape, this)
     translate(rect.left, rect.top) {
         if (shadowSize.width > 0f && shadowSize.height > 0f) {
-            clipPath(drawing.path, ClipOp.Difference) {
-                if (dark) {
-                    drawPath(drawing.shadowPath, drawing.shadowColor)
-                } else {
-                    drawPath(drawing.shadowPath, checkNotNull(drawing.shadow))
-                }
+            val activeShadowPath = if (color.alpha >= 0.999f) drawing.shadowPath else drawing.shadowDiffPath
+            if (dark) {
+                drawPath(activeShadowPath, drawing.shadowColor)
+            } else {
+                drawPath(activeShadowPath, checkNotNull(drawing.shadow))
             }
         }
-        clipPath(drawing.path) {
-            drawRect(color, size = rect.size)
-            if (isKitRuntimeShaderSupported() && contour != null) {
-                drawIndicatorContour(rect.size, cornerRadius, contour, paint)
-            }
+        drawPath(drawing.path, color)
+        if (isKitRuntimeShaderSupported() && contour != null) {
+            drawIndicatorContour(drawing.path, rect.size, cornerRadius, contour, paint)
         }
     }
 }
 
 private fun DrawScope.drawIndicatorContour(
+    indicatorPath: Path,
     rectSize: Size,
     cornerRadius: Dp,
     contour: CouiContour,
@@ -847,7 +894,7 @@ private fun DrawScope.drawIndicatorContour(
         1f,
         1.8f * density,
     )
-    drawIntoCanvas { canvas -> canvas.drawRect(0f, 0f, rectSize.width, rectSize.height, paint) }
+    drawIntoCanvas { canvas -> canvas.drawPath(indicatorPath, paint) }
 }
 
 /**

@@ -10,6 +10,10 @@ import kotlin.math.abs
 import kotlin.math.min
 
 internal expect object PlatformSearchTransliterator {
+    fun isIcuReady(): Boolean
+
+    fun warmUpAsync()
+
     fun normalizeBasic(input: String): String
 
     fun toSimplified(text: String): String
@@ -37,6 +41,12 @@ object SearchTextMatcher {
     private val normalizedQueryCache: MutableMap<String, String> = createSearchCache()
     private val keywordIndicesCache: MutableMap<String, List<TextSearchIndex>> = createSearchCache()
 
+    internal fun warmUp() {
+        PlatformSearchTransliterator.warmUpAsync()
+        // Touch the built-in common Han Pinyin table once so the first keystroke never pays map allocation.
+        FALLBACK_HAN_PINYIN.size
+    }
+
     /**
      * Splits [query] into non-blank whitespace-delimited search terms.
      */
@@ -59,21 +69,37 @@ object SearchTextMatcher {
     ): Int {
         if (terms.isEmpty()) return 1
         val titleIdx = indexOf(title)
-        val summaryIdx = indexOf(summary)
-        val keywordIndices = keywordIndicesOf(keywords)
-        val groupIdx = indexOf(groupTitle)
+        var summaryIdx: TextSearchIndex? = null
+        var keywordIndices: List<TextSearchIndex>? = null
+        var groupIdx: TextSearchIndex? = null
 
         var total = 0
         for (rawTerm in terms) {
             val term = normalizeQuery(rawTerm)
             if (term.isEmpty()) continue
-            val keywordBest = keywordIndices.maxOfOrNull { scoreField(term, it, FieldWeight.KEYWORD) } ?: 0
-            val best = maxOf(
-                scoreField(term, titleIdx, FieldWeight.TITLE),
-                keywordBest,
-                scoreField(term, summaryIdx, FieldWeight.SUMMARY),
-                scoreField(term, groupIdx, FieldWeight.GROUP),
-            )
+            var best = scoreField(term, titleIdx, FieldWeight.TITLE)
+            if (best < FieldWeight.KEYWORD.exact && keywords.isNotBlank()) {
+                val kwList = keywordIndices ?: keywordIndicesOf(keywords).also { keywordIndices = it }
+                var keywordBest = 0
+                for (i in kwList.indices) {
+                    val s = scoreField(term, kwList[i], FieldWeight.KEYWORD)
+                    if (s > keywordBest) {
+                        keywordBest = s
+                        if (keywordBest >= FieldWeight.KEYWORD.exact) break
+                    }
+                }
+                if (keywordBest > best) best = keywordBest
+            }
+            if (best < FieldWeight.SUMMARY.exact && summary.isNotBlank()) {
+                val idx = summaryIdx ?: indexOf(summary).also { summaryIdx = it }
+                val s = scoreField(term, idx, FieldWeight.SUMMARY)
+                if (s > best) best = s
+            }
+            if (best < FieldWeight.GROUP.exact && groupTitle.isNotBlank()) {
+                val idx = groupIdx ?: indexOf(groupTitle).also { groupIdx = it }
+                val s = scoreField(term, idx, FieldWeight.GROUP)
+                if (s > best) best = s
+            }
             if (best <= 0) return 0
             total += best
         }
@@ -330,45 +356,83 @@ object SearchTextMatcher {
 
     private fun keywordIndicesOf(keywords: String): List<TextSearchIndex> {
         if (keywords.isBlank()) return emptyList()
-        return keywordIndicesCache.getOrPut(keywords) {
-            keywords.trim()
-                .split(WHITESPACE_REGEX)
-                .filter { it.isNotEmpty() }
-                .map { indexOf(it) }
+        keywordIndicesCache[keywords]?.let { return it }
+        val built = keywords.trim()
+            .split(WHITESPACE_REGEX)
+            .filter { it.isNotEmpty() }
+            .map { indexOf(it) }
+        if (PlatformSearchTransliterator.isIcuReady() || !hasCjkOrExt(keywords)) {
+            keywordIndicesCache[keywords] = built
         }
+        return built
     }
 
     private fun indexOf(text: String): TextSearchIndex {
         if (text.isBlank()) return TextSearchIndex.EMPTY
-        return indexCache.getOrPut(text) { buildIndex(text) }
+        indexCache[text]?.let { return it }
+        val built = buildIndex(text)
+        if (PlatformSearchTransliterator.isIcuReady() || !hasCjkOrExt(text)) {
+            indexCache[text] = built
+        }
+        return built
     }
 
     private fun normalizeQuery(raw: String): String {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return ""
-        return normalizedQueryCache.getOrPut(trimmed) {
-            val simplified = toSimplified(trimmed)
-            PlatformSearchTransliterator.normalizeBasic(simplified)
+        normalizedQueryCache[trimmed]?.let { return it }
+        val simplified = toSimplified(trimmed)
+        val normalized = PlatformSearchTransliterator.normalizeBasic(simplified)
+        if (PlatformSearchTransliterator.isIcuReady() || !hasCjkOrExt(trimmed)) {
+            normalizedQueryCache[trimmed] = normalized
         }
+        return normalized
     }
 
     private fun buildIndex(raw: String): TextSearchIndex {
         val simplified = toSimplified(raw)
         val rawNormSb = StringBuilder(simplified.length)
-        val rawNormMapList = ArrayList<Int>(simplified.length)
+        var rawNormMap = IntArray(simplified.length.coerceAtLeast(1))
+        var rawNormLen = 0
         val compactSb = StringBuilder(simplified.length)
-        val compactMapList = ArrayList<Int>(simplified.length)
+        var compactMap = IntArray(simplified.length.coerceAtLeast(1))
+        var compactLen = 0
+
+        fun appendRaw(ch: Char, rawIdx: Int) {
+            rawNormSb.append(ch)
+            if (rawNormLen == rawNormMap.size) rawNormMap = rawNormMap.copyOf(rawNormMap.size * 2)
+            rawNormMap[rawNormLen++] = rawIdx
+        }
+
+        fun appendCompact(ch: Char, rawIdx: Int) {
+            compactSb.append(ch)
+            if (compactLen == compactMap.size) compactMap = compactMap.copyOf(compactMap.size * 2)
+            compactMap[compactLen++] = rawIdx
+        }
 
         val sameLength = simplified.length == raw.length
+        val maxRaw = (raw.length - 1).coerceAtLeast(0)
         for (i in simplified.indices) {
-            val rawIdx = if (sameLength) i else i.coerceIn(0, (raw.length - 1).coerceAtLeast(0))
-            val normPiece = PlatformSearchTransliterator.normalizeBasic(simplified[i].toString())
-            for (ch in normPiece) {
-                rawNormSb.append(ch)
-                rawNormMapList.add(rawIdx)
-                if (ch.isLetterOrDigit() || isCjkHan(ch) || ch == '@' || ch == '+') {
-                    compactSb.append(ch)
-                    compactMapList.add(rawIdx)
+            val rawIdx = if (sameLength) i else i.coerceIn(0, maxRaw)
+            val srcCh = simplified[i]
+            val srcCode = srcCh.code
+            if (srcCode < 128) {
+                val ch = if (srcCh in 'A'..'Z') (srcCode + 32).toChar() else srcCh
+                appendRaw(ch, rawIdx)
+                if ((ch in 'a'..'z') || (ch in '0'..'9') || ch == '@' || ch == '+') {
+                    appendCompact(ch, rawIdx)
+                }
+            } else if (isCjkHan(srcCh)) {
+                appendRaw(srcCh, rawIdx)
+                appendCompact(srcCh, rawIdx)
+            } else {
+                val normPiece = PlatformSearchTransliterator.normalizeBasic(srcCh.toString())
+                for (j in normPiece.indices) {
+                    val ch = normPiece[j]
+                    appendRaw(ch, rawIdx)
+                    if (ch.isLetterOrDigit() || isCjkHan(ch) || ch == '@' || ch == '+') {
+                        appendCompact(ch, rawIdx)
+                    }
                 }
             }
         }
@@ -377,20 +441,51 @@ object SearchTextMatcher {
         val compact = compactSb.toString()
         val syllables = extractSyllables(simplified, raw.length)
         val asciiTokens = LinkedHashSet<String>()
-        ASCII_TOKEN_REGEX.findAll(rawNorm).forEach { asciiTokens.add(it.value) }
-        val joinedPinyin = syllables.joinToString("") { it.primary }
-        HAN_SEGMENT_REGEX.findAll(simplified).forEach { match ->
-            val segSyllables = extractSyllables(match.value, match.value.length)
-            val full = segSyllables.joinToString("") { it.primary }
-            if (full.length >= 4) asciiTokens.add(full)
+        var tokenStart = -1
+        for (i in rawNorm.indices) {
+            val c = rawNorm[i]
+            val isAsciiAlnum = (c in 'a'..'z') || (c in '0'..'9')
+            if (isAsciiAlnum) {
+                if (tokenStart < 0) tokenStart = i
+            } else if (tokenStart >= 0) {
+                asciiTokens.add(rawNorm.substring(tokenStart, i))
+                tokenStart = -1
+            }
         }
+        if (tokenStart >= 0) {
+            asciiTokens.add(rawNorm.substring(tokenStart))
+        }
+
+        val joinedPinyinSb = StringBuilder(syllables.size * 4)
+        val hanSegSb = StringBuilder()
+        var prevHanRawPos = -2
+        for (i in syllables.indices) {
+            val span = syllables[i]
+            joinedPinyinSb.append(span.primary)
+            if (!span.isAscii) {
+                if (prevHanRawPos >= 0 && span.rawStart != prevHanRawPos + 1) {
+                    if (hanSegSb.length >= 4) asciiTokens.add(hanSegSb.toString())
+                    hanSegSb.setLength(0)
+                }
+                hanSegSb.append(span.primary)
+                prevHanRawPos = span.rawEnd
+            } else if (hanSegSb.isNotEmpty()) {
+                if (hanSegSb.length >= 4) asciiTokens.add(hanSegSb.toString())
+                hanSegSb.setLength(0)
+                prevHanRawPos = -2
+            }
+        }
+        if (hanSegSb.length >= 4) {
+            asciiTokens.add(hanSegSb.toString())
+        }
+
         return TextSearchIndex(
             rawNorm = rawNorm,
-            rawNormMap = rawNormMapList.toIntArray(),
+            rawNormMap = if (rawNormLen == rawNormMap.size) rawNormMap else rawNormMap.copyOf(rawNormLen),
             compact = compact,
-            compactMap = compactMapList.toIntArray(),
+            compactMap = if (compactLen == compactMap.size) compactMap else compactMap.copyOf(compactLen),
             syllables = syllables,
-            joinedPinyin = joinedPinyin,
+            joinedPinyin = joinedPinyinSb.toString(),
             asciiTokens = asciiTokens.toList(),
         )
     }
@@ -576,12 +671,28 @@ object SearchTextMatcher {
 
     private fun isCjkHan(ch: Char): Boolean = ch in '\u4E00'..'\u9FFF'
 
+    private fun hasCjkOrExt(text: String): Boolean {
+        for (i in text.indices) {
+            if (text[i] >= '\u2E80') return true
+        }
+        return false
+    }
+
     private fun toSimplified(text: String): String {
+        if (!hasCjkOrExt(text)) return text
         val icuResult = PlatformSearchTransliterator.toSimplified(text)
         return applyTraditionalFallbacks(icuResult)
     }
 
     private fun applyTraditionalFallbacks(text: String): String {
+        var hasCandidate = false
+        for (i in text.indices) {
+            if (text[i] in TRAD_PHRASE_FIRST_CHARS) {
+                hasCandidate = true
+                break
+            }
+        }
+        if (!hasCandidate) return text
         var out = text
         for ((trad, simp) in TRAD_PHRASE_FALLBACKS) {
             if (out.contains(trad)) out = out.replace(trad, simp)
@@ -590,23 +701,29 @@ object SearchTextMatcher {
     }
 
     private fun hanToPinyinVariants(ch: Char): List<String> {
-        val variants = LinkedHashSet<String>()
-        POLYPHONE_OVERRIDES[ch]?.forEach { variants.add(it) }
-        val resolved = PlatformSearchTransliterator.hanToPinyin(ch).ifEmpty { FALLBACK_HAN_PINYIN[ch].orEmpty() }
-        if (resolved.isNotEmpty()) {
-            if (resolved.contains('ü')) {
-                variants.add(resolved.replace('ü', 'v'))
-                variants.add(resolved.replace('ü', 'u'))
+        val overrides = POLYPHONE_OVERRIDES[ch]
+        val resolved = FALLBACK_HAN_PINYIN[ch] ?: PlatformSearchTransliterator.hanToPinyin(ch)
+        if (overrides == null) {
+            if (resolved.isEmpty()) return emptyList()
+            return if (resolved.contains('ü')) {
+                listOf(resolved.replace('ü', 'v'), resolved.replace('ü', 'u'))
             } else {
-                variants.add(resolved)
+                listOf(resolved)
             }
+        }
+        if (resolved.isEmpty()) return overrides
+        val variants = LinkedHashSet<String>(overrides.size + 2)
+        variants.addAll(overrides)
+        if (resolved.contains('ü')) {
+            variants.add(resolved.replace('ü', 'v'))
+            variants.add(resolved.replace('ü', 'u'))
+        } else {
+            variants.add(resolved)
         }
         return variants.toList()
     }
 
     private val WHITESPACE_REGEX = Regex("\\s+")
-    private val ASCII_TOKEN_REGEX = Regex("[a-z0-9]+")
-    private val HAN_SEGMENT_REGEX = Regex("[\\u4e00-\\u9fff]+")
 
     private val POLYPHONE_OVERRIDES: Map<Char, List<String>> = mapOf(
         '长' to listOf("chang", "zhang"),
@@ -700,6 +817,9 @@ object SearchTextMatcher {
         "懸浮" to "悬浮",
         "畫中畫" to "画中画",
     )
+
+    private val TRAD_PHRASE_FIRST_CHARS: Set<Char> =
+        TRAD_PHRASE_FALLBACKS.mapTo(HashSet(TRAD_PHRASE_FALLBACKS.size * 2)) { it.first[0] }
 
     private val FALLBACK_HAN_PINYIN: Map<Char, String> by lazy {
         val raw = "一:yi,三:san,上:shang,下:xia,不:bu,与:yu,东:dong,丝:si,个:ge,中:zhong,为:wei,主:zhu," +

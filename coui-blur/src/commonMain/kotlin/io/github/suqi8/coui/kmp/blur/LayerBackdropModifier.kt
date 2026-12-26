@@ -6,6 +6,8 @@ package io.github.suqi8.coui.kmp.blur
 
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.isSpecified
+import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.DrawModifierNode
@@ -13,6 +15,7 @@ import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.TraversableNode
 import androidx.compose.ui.node.invalidateDraw
+import androidx.compose.ui.node.requireGraphicsContext
 import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
 import io.github.suqi8.coui.kmp.blur.internal.recordLayer
@@ -81,6 +84,7 @@ internal class LayerBackdropNode(
 
     /** The latest attached coordinates of this node, kept so it can publish them when promoted to owner. */
     private var lastCoordinates: LayoutCoordinates? = null
+    private var contentLayer: GraphicsLayer? = null
 
     /** The latest coordinates of this node if they are still usable, `null` otherwise. */
     internal val attachedCoordinates: LayoutCoordinates?
@@ -121,12 +125,24 @@ internal class LayerBackdropNode(
                 val wasRecording = LayerBackdrop.isRecording
                 LayerBackdrop.isRecording = true
                 try {
-                    recordLayer(backdrop.graphicsLayer) { this@draw.drawContent() }
+                    val background = backdrop.backgroundColor()
+                    if (background.isSpecified) {
+                        val content = contentLayer
+                            ?: requireGraphicsContext().createGraphicsLayer().also { contentLayer = it }
+                        recordLayer(content) { this@draw.drawContent() }
+                        drawLayer(content)
+                        recordLayer(backdrop.graphicsLayer) {
+                            drawRect(background)
+                            drawLayer(content)
+                        }
+                    } else {
+                        recordLayer(backdrop.graphicsLayer) { this@draw.drawContent() }
+                        drawLayer(backdrop.graphicsLayer)
+                    }
                     backdrop.markRecorded()
                 } finally {
                     LayerBackdrop.isRecording = wasRecording
                 }
-                drawLayer(backdrop.graphicsLayer)
                 return
             }
             drawContent()
@@ -157,6 +173,8 @@ internal class LayerBackdropNode(
 
     override fun onDetach() {
         lastCoordinates = null
+        contentLayer?.let { requireGraphicsContext().releaseGraphicsLayer(it) }
+        contentLayer = null
         backdrop.detachNode(this)
     }
 }

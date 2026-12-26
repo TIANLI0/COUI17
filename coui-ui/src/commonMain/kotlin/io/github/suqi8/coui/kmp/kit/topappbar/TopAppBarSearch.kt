@@ -153,21 +153,23 @@ internal fun TopAppBarSearch(
                 val progressProvider = remember(state) { { state.motion.progress } }
                 val motionRunningProvider = remember(state) { { state.motion.running } }
                 var expandedCenter by remember { mutableStateOf<Offset?>(null) }
-                // On Skiko/iOS, avoid reading state.motion.progress in composition (which recomposes
-                // BasicTextField & SubcomposeLayout at 120Hz) and skip extra text motion-blur RenderEffects.
-                val blur = if (preferFastAnimatingFloatingSurfaces) {
-                    null
-                } else {
-                    val progress = state.motion.progress
-                    val rawBlurRadius = max(0f, 1f - abs((1f - progress) - 0.5f) * 2f) * 30f
-                    val blurRadius = if (rawBlurRadius < 2f) 0f else (rawBlurRadius / 4f).roundToInt() * 4f
-                    remember(blurRadius) {
-                        if (blurRadius > 0f && isKitRenderEffectSupported()) {
-                            blurCache.getOrPut(blurRadius) {
-                                createBlurRenderEffect(blurRadius, blurRadius, TileMode.Decal)
-                            }
-                        } else {
+                // Compute motion-blur RenderEffect inside the draw phase so spring progress ticks
+                // never recompose SubcomposeLayout or stall Choreographer frames during expansion.
+                val contentRenderEffectProvider: () -> RenderEffect? = remember(state, blurCache) {
+                    {
+                        if (preferFastAnimatingFloatingSurfaces) {
                             null
+                        } else {
+                            val progress = state.motion.progress
+                            val rawBlurRadius = max(0f, 1f - abs((1f - progress) - 0.5f) * 2f) * 30f
+                            val blurRadius = if (rawBlurRadius < 2f) 0f else (rawBlurRadius / 4f).roundToInt() * 4f
+                            if (blurRadius > 0f && isKitRenderEffectSupported()) {
+                                blurCache.getOrPut(blurRadius) {
+                                    createBlurRenderEffect(blurRadius, blurRadius, TileMode.Decal)
+                                }
+                            } else {
+                                null
+                            }
                         }
                     }
                 }
@@ -209,7 +211,7 @@ internal fun TopAppBarSearch(
                                         deform = enabled && active && !state.motion.running,
                                         animating = state.motion.running,
                                         capsule = state.motion.expanded,
-                                        contentRenderEffect = blur,
+                                        contentRenderEffect = contentRenderEffectProvider,
                                         action = action,
                                         onActionClick = onActionClick,
                                         input = input,
@@ -222,7 +224,7 @@ internal fun TopAppBarSearch(
                                         enabled = enabled,
                                         interactive = enabled && active,
                                         deform = enabled && active && !state.motion.running,
-                                        contentRenderEffect = blur,
+                                        contentRenderEffect = contentRenderEffectProvider,
                                     ) { input(fullWidth) }
                                 }
                             },
@@ -492,7 +494,7 @@ private fun SearchSurface(
     interactive: Boolean,
     deform: Boolean,
     onClick: ((Offset) -> Unit)? = null,
-    contentRenderEffect: RenderEffect? = null,
+    contentRenderEffect: () -> RenderEffect? = { null },
     content: @Composable () -> Unit,
 ) {
     val backdrop = checkNotNull(LocalCouiToolbarBackdrop.current)
@@ -506,7 +508,6 @@ private fun SearchSurface(
     val material = remember(style, capsule) { style.material(capsule) }
     val shadow = remember(style) { style.shadow(true) }
     val contentLayer = rememberGraphicsLayer()
-    SideEffect { contentLayer.renderEffect = contentRenderEffect }
     val motion = rememberCouiTouchMotion(deform)
     val press = rememberCouiPressMotion()
     val (lightInput, drawLight) = rememberCouiSpotlight(interactive, SpotlightPreset.OpaqueMedium2, dark)
@@ -554,7 +555,10 @@ private fun SearchSurface(
                     scaleX = motion.scaleX.value + press.scale.value - 1f
                     scaleY = motion.scaleY.value + press.scale.value - 1f
                 }.couiTouchMotion(motion, deform).couiPressMotion(press, deform).then(lightInput)
-                    .drawWithContent { contentLayer.record { this@drawWithContent.drawContent() } }
+                    .drawWithContent {
+                        contentLayer.renderEffect = contentRenderEffect()
+                        contentLayer.record { this@drawWithContent.drawContent() }
+                    }
                     .clip(shape)
                     .then(
                         if (onClick != null) {

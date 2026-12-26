@@ -1,5 +1,5 @@
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Dropdown.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Dropdown.kt
-index 75c36d2..2095c98 100644
+index feffc71..0aba3fb 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Dropdown.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/Dropdown.kt
 @@ -22,6 +22,8 @@ import androidx.compose.runtime.NonRestartableComposable
@@ -11,16 +11,16 @@ index 75c36d2..2095c98 100644
  import androidx.compose.runtime.rememberUpdatedState
  import androidx.compose.ui.Alignment
  import androidx.compose.ui.Modifier
-@@ -265,7 +267,7 @@ fun DropdownImpl(
-             }
-             Image(
-                 modifier = if (hint != null) HintedCheckIconModifier else CheckIconBaseModifier,
--                imageVector = COUIIcons.Basic.Check,
-+                imageVector = LocalDropdownCheckIcon.current ?: COUIIcons.Basic.Check,
-                 colorFilter = checkColorFilter,
-                 contentDescription = null,
-             )
-@@ -273,6 +275,13 @@ fun DropdownImpl(
+@@ -282,7 +284,7 @@ fun DropdownImpl(
+                 }
+                 Image(
+                     modifier = if (hint != null) HintedCheckIconModifier else CheckIconBaseModifier,
+-                    imageVector = COUIIcons.Basic.Check,
++                    imageVector = LocalDropdownCheckIcon.current ?: COUIIcons.Basic.Check,
+                     colorFilter = checkColorFilter,
+                     contentDescription = null,
+                 )
+@@ -291,6 +293,13 @@ fun DropdownImpl(
      }
  }
  

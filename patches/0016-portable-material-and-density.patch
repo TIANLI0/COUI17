@@ -65,13 +65,21 @@ index 9bcda25..d25edcd 100644
 +}
 diff --git a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/layout/PhysicalDensity.android.kt b/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/layout/PhysicalDensity.android.kt
 deleted file mode 100644
-index a013c4a..0000000
+index cf0004c..0000000
 --- a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/layout/PhysicalDensity.android.kt
 +++ /dev/null
-@@ -1,14 +0,0 @@
+@@ -1,39 +0,0 @@
 -// Copyright 2026, compose-coui-ui contributors
 -// SPDX-License-Identifier: Apache-2.0
 -package io.github.suqi8.coui.kmp.layout
+-
+-import androidx.compose.runtime.Composable
+-import androidx.compose.runtime.remember
+-import androidx.compose.ui.platform.LocalConfiguration
+-import androidx.compose.ui.platform.LocalContext
+-import androidx.compose.ui.platform.LocalDensity
+-import androidx.compose.ui.unit.Density
+-import io.github.suqi8.coui.kmp.utils.readAndroidDisplayDensityInfo
 -
 -/**
 - * `ro.sf.lcd_density`. `Resources.getSystem()` and `DisplayMetrics` both follow the display-size
@@ -83,6 +91,23 @@ index a013c4a..0000000
 -        .getMethod("get", String::class.java, String::class.java)
 -        .invoke(null, "ro.sf.lcd_density", "") as String
 -}.getOrNull()?.toIntOrNull()
+-
+-@Composable
+-internal actual fun rememberPopupDensity(): Density {
+-    val density = LocalDensity.current
+-    val context = LocalContext.current
+-    val configuration = LocalConfiguration.current
+-    return remember(density, context, configuration) {
+-        val info = readAndroidDisplayDensityInfo(context, configuration)
+-        resolvePopupDensity(
+-            base = density,
+-            galleryDpi = info.galleryDpi,
+-            smallestWidthDp = info.smallestWidthDp,
+-            isDefaultDisplay = info.isDefaultDisplay,
+-            isOplusPlatform = info.isOplusPlatform,
+-        )
+-    }
+-}
 diff --git a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiPickerFeedback.android.kt b/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiPickerFeedback.android.kt
 index 6eac592..5310dcf 100644
 --- a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiPickerFeedback.android.kt
@@ -245,15 +270,18 @@ index 6eac592..5310dcf 100644
 -}
 +actual fun rememberCouiPickerClick(): () -> Unit = rememberCouiClickSound()
 diff --git a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/GalleryDensity.android.kt b/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/GalleryDensity.android.kt
-index 663267c..875ab83 100644
+index 96bfccd..875ab83 100644
 --- a/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/GalleryDensity.android.kt
 +++ b/coui-ui/src/androidMain/kotlin/io/github/suqi8/coui/kmp/utils/GalleryDensity.android.kt
-@@ -2,51 +2,8 @@
+@@ -2,90 +2,8 @@
  // SPDX-License-Identifier: Apache-2.0
  package io.github.suqi8.coui.kmp.utils
  
 -import android.content.Context
+-import android.content.res.Configuration
+-import android.os.Build
  import android.util.DisplayMetrics
+-import android.view.Display
 -import android.view.WindowManager
  import androidx.compose.runtime.Composable
 -import androidx.compose.runtime.remember
@@ -272,26 +300,62 @@ index 663267c..875ab83 100644
 -internal actual fun platformGalleryDensityDpi(): Int? {
 -    val context = LocalContext.current
 -    val configuration = LocalConfiguration.current
--    return remember(context, configuration) { galleryDensityDpi(context) }
+-    return remember(context, configuration) {
+-        readAndroidDisplayDensityInfo(context, configuration).galleryDpi
+-    }
 -}
 -
--private fun galleryDensityDpi(context: Context): Int? {
--    val physicalDpi = platformPhysicalDensityDpi() ?: return null
--    val resolutionSwitch = hasOplusFeature(RESOLUTION_SWITCH_FEATURE)
--    val shortEdgePx = if (resolutionSwitch) displayShortEdgePx(context) else 0
--    return GalleryDensityDefaults.densityDpi(physicalDpi, shortEdgePx, resolutionSwitch)
--}
+-internal data class AndroidDisplayDensityInfo(
+-    val galleryDpi: Int?,
+-    val smallestWidthDp: Float,
+-    val isDefaultDisplay: Boolean,
+-    val isOplusPlatform: Boolean,
+-)
 -
--/**
-- * The short edge of the whole display, not of this window: Gallery reads the default display's real
-- * metrics, so a split-screen window keeps the full-screen density.
-- */
 -@Suppress("DEPRECATION")
--private fun displayShortEdgePx(context: Context): Int {
--    val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager ?: return 0
+-internal fun readAndroidDisplayDensityInfo(
+-    context: Context,
+-    config: Configuration,
+-): AndroidDisplayDensityInfo {
+-    val display = if (Build.VERSION.SDK_INT >= 30) {
+-        runCatching { context.display }.getOrNull()
+-    } else {
+-        null
+-    } ?: (context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)?.defaultDisplay
+-
 -    val metrics = DisplayMetrics()
--    windowManager.defaultDisplay.getRealMetrics(metrics)
--    return minOf(metrics.widthPixels, metrics.heightPixels)
+-    if (display != null) {
+-        display.getRealMetrics(metrics)
+-    } else {
+-        metrics.setTo(context.resources.displayMetrics)
+-    }
+-    val shortEdgePx = minOf(metrics.widthPixels, metrics.heightPixels)
+-    val displayDensity = metrics.density
+-    val smallestWidthDp = if (shortEdgePx > 0 && displayDensity > 0f) {
+-        shortEdgePx / displayDensity
+-    } else {
+-        config.smallestScreenWidthDp.toFloat()
+-    }
+-    val isDefaultDisplay = display == null || display.displayId == Display.DEFAULT_DISPLAY
+-    val isOplusPlatform = runCatching {
+-        Class.forName("com.oplus.content.OplusFeatureConfigManager")
+-    }.isSuccess
+-    val physicalDpi = platformPhysicalDensityDpi()
+-    val resolutionSwitch = if (isOplusPlatform) hasOplusFeature(RESOLUTION_SWITCH_FEATURE) else false
+-    val galleryDpi = GalleryDensityDefaults.resolveDpi(
+-        physicalDpi = physicalDpi,
+-        shortEdgePx = shortEdgePx,
+-        displayDensity = displayDensity,
+-        smallestWidthDp = smallestWidthDp,
+-        resolutionSwitch = resolutionSwitch,
+-        isDefaultDisplay = isDefaultDisplay,
+-    )
+-    return AndroidDisplayDensityInfo(
+-        galleryDpi = galleryDpi,
+-        smallestWidthDp = smallestWidthDp,
+-        isDefaultDisplay = isDefaultDisplay,
+-        isOplusPlatform = isOplusPlatform,
+-    )
 -}
 -
 -/** `OplusFeatureConfigManager.hasFeature`, or `false` outside ColorOS. */
@@ -302,7 +366,7 @@ index 663267c..875ab83 100644
 -}.getOrDefault(false)
 +internal actual fun platformGalleryDensityDpi(): Int? = DisplayMetrics.DENSITY_DEVICE_STABLE.takeIf { it > 0 }
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBackdropRenderer.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBackdropRenderer.kt
-index 9ca5d60..11c16fa 100644
+index 713dedb..938ad1b 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBackdropRenderer.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBackdropRenderer.kt
 @@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.Color
@@ -328,67 +392,49 @@ index 9ca5d60..11c16fa 100644
  /**
   * Draws the app bar material through the platform's own backdrop blur.
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
-index 5b5d245..6cc3eea 100644
+index 984f4df..e1730d8 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/AppBarBlurOverlay.kt
-@@ -38,7 +38,6 @@ import androidx.compose.ui.util.fastFirst
- import androidx.compose.ui.util.fastFirstOrNull
- import io.github.suqi8.coui.kmp.blur.Backdrop
- import io.github.suqi8.coui.kmp.blur.BackdropEffectScope
--import io.github.suqi8.coui.kmp.blur.BlurDefaults
- import io.github.suqi8.coui.kmp.blur.DelegatingBackdrop
- import io.github.suqi8.coui.kmp.blur.InternalCouiBlurApi
- import io.github.suqi8.coui.kmp.blur.LayerBackdrop
-@@ -603,27 +602,32 @@ internal fun AppBarMaterialLayout(
+@@ -600,29 +600,40 @@ internal fun AppBarMaterialLayout(
      content: @Composable BoxScope.() -> Unit,
  ) {
      val density = LocalDensity.current
 -    val blurEnabled = isBlurEnabled()
--    val fastGlass = LocalTransitionFastGlass.current
++    val blurEnabled = materialEnabled && isBlurEnabled()
+     val fastGlass = LocalTransitionFastGlass.current
 -    val extraHeightPx = if (blurEnabled) with(density) { extraHeight.roundToPx() } else 0
 -    val activeFraction = if (materialEnabled && blurEnabled) scrollFraction else ZeroBlurFraction
--    val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
--    val gradientColor = resolveAppBarGradientColor(containerColor, isDarkTheme)
--    val currentActiveFraction = rememberUpdatedState(activeFraction)
-     val externalRecorder = LocalAppBarMaterialRecorder.current
--    val allowPlatform = platformRenderer && externalRecorder == null
--    val willUsePlatform = shouldUsePlatformAppBarMaterial(
--        platformRenderer = allowPlatform,
-+    val fastGlass = LocalTransitionFastGlass.current
-+    val blurEnabled = materialEnabled && isBlurEnabled()
 +    val usePlatform = shouldUsePlatformAppBarMaterial(
-+        platformRenderer = platformRenderer && externalRecorder == null,
-         platformLocalEnabled = LocalPlatformAppBarMaterialEnabled.current,
-         squircleClippedHost = LocalSquircleClippedHost.current,
-         blurEnabled = blurEnabled,
-         hasDefaultRamp = materialRamp == AppBarMaterialRamp(),
-         hasBackdrop = backdrop != null,
--    ) && rememberPlatformAppBarBackdropRenderer() != null
--
--    val recordComposeMaterial = materialEnabled && blurEnabled && !fastGlass && backdrop != null && !willUsePlatform &&
++        platformRenderer = platformRenderer,
++        platformLocalEnabled = LocalPlatformAppBarMaterialEnabled.current,
++        squircleClippedHost = LocalSquircleClippedHost.current,
++        blurEnabled = blurEnabled,
++        hasDefaultRamp = materialRamp == AppBarMaterialRamp(),
++        hasBackdrop = backdrop != null,
 +    )
-+    val native = if (usePlatform) {
-+        rememberPlatformAppBarBackdropRenderer()
-+    } else {
-+        null
-+    }
++    val native = if (usePlatform && !fastGlass) rememberPlatformAppBarBackdropRenderer() else null
 +    val blurBackdrop = if (blurEnabled) backdrop else null
 +    val hasBlurSource = native != null || blurBackdrop != null
 +    val extraHeightPx = if (hasBlurSource) with(density) { extraHeight.roundToPx() } else 0
 +    val activeFraction = if (hasBlurSource) scrollFraction else ZeroBlurFraction
-+    val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
-+    val gradientColor = resolveAppBarGradientColor(containerColor, isDarkTheme)
-+    val currentActiveFraction = rememberUpdatedState(activeFraction)
-+    val recordComposeMaterial = !fastGlass && blurBackdrop != null && native == null &&
-         (!preferFastAnimatingFloatingSurfaces || externalRecorder != null)
--    val upstreamLayer = if (recordComposeMaterial) backdrop.unwrapLayerBackdrop() else null
-+    val upstreamLayer = if (recordComposeMaterial) blurBackdrop.unwrapLayerBackdrop() else null
-     val recordedMaterialLayer = if (recordComposeMaterial) {
-         externalRecorder ?: if (upstreamLayer != null) {
-             rememberLayerBackdrop(upstream = upstreamLayer)
-@@ -642,9 +646,9 @@ internal fun AppBarMaterialLayout(
-     // Fallback synthetic veil when the platform window-surface blur renderer is active (cannot be
-     // captured into a Compose GraphicsLayer).
+     val isDarkTheme = COUITheme.colorScheme.background.luminance() < 0.5f
+     val gradientColor = resolveAppBarGradientColor(containerColor, isDarkTheme)
+     val currentActiveFraction = rememberUpdatedState(activeFraction)
+     val externalRecorder = LocalAppBarMaterialRecorder.current
+-    val recordMaterialVeil = materialEnabled && blurEnabled && !fastGlass && backdrop != null &&
++    val recordMaterialVeil = !fastGlass && blurBackdrop != null &&
+         externalRecorder != null
+     val recordedMaterialLayer = if (recordMaterialVeil) externalRecorder else null
+-    val recordedBackdrop = if (recordedMaterialLayer != null && backdrop != null) {
+-        rememberLayeredBackdrop(parent = backdrop, overlay = recordedMaterialLayer)
++    val recordedBackdrop = if (recordedMaterialLayer != null && blurBackdrop != null) {
++        rememberLayeredBackdrop(parent = blurBackdrop, overlay = recordedMaterialLayer)
+     } else {
+         null
+     }
+
+     // Without an external split-bar recorder, child glass controls paint the bar's aligned veil
+     // directly inside their existing local sampling pass (zero extra LayerBackdrop or double blur).
 -    val veiledBackdrop = if (recordedBackdrop == null && materialEnabled && blurEnabled && backdrop != null) {
 -        remember(backdrop, gradientColor, isDarkTheme, materialRamp.alphaMidFraction) {
 +    val veiledBackdrop = if (recordedBackdrop == null && blurBackdrop != null) {
@@ -399,19 +445,19 @@ index 5b5d245..6cc3eea 100644
                  veilColor = gradientColor,
                  isDarkTheme = isDarkTheme,
                  alphaMidFraction = materialRamp.alphaMidFraction,
-@@ -671,9 +675,9 @@ internal fun AppBarMaterialLayout(
+@@ -649,9 +660,9 @@ internal fun AppBarMaterialLayout(
                  AppBarMaterial(
                      modifier = Modifier.layoutId("material"),
                      containerColor = containerColor,
 -                    backdrop = backdrop,
 +                    backdrop = blurBackdrop,
                      scrollFraction = scrollFraction,
--                    platformRenderer = allowPlatform,
+-                    platformRenderer = platformRenderer,
 +                    native = native,
                      materialRamp = materialRamp,
                      recordTo = recordedMaterialLayer,
                  )
-@@ -716,66 +720,21 @@ internal fun AppBarMaterialLayout(
+@@ -694,72 +705,22 @@ internal fun AppBarMaterialLayout(
      }
  }
  
@@ -484,119 +530,54 @@ index 5b5d245..6cc3eea 100644
 -    } else {
 -        null
 -    }
-     if (native != null) {
+-    val brush = if (blurEnabled) {
+-        appBarBlurOverlayBrush(gradientColor, isDarkTheme, materialRamp.alphaMidFraction)
+-    } else {
+-        null
+-    }
+-    if (native != null && !fastGlass && recordTo == null) {
++    if (native != null && recordTo == null) {
          native.Material(
              containerColor = gradientColor,
-@@ -785,88 +744,31 @@ internal fun AppBarMaterial(
+             dark = isDarkTheme,
+@@ -770,7 +731,12 @@ internal fun AppBarMaterial(
          )
          return
      }
--    // When blur is disabled (power-saving mode, system material blur switch off, LocalBlurEnabled = false,
--    // or Android < 13), drawing the translucent ramp without a blurred backdrop lets scrolling text
--    // bleed sharply through the bar; fall back to a solid containerColor fill over the bar's own height.
--    val brush = if (blurEnabled) {
--        appBarBlurOverlayBrush(gradientColor, isDarkTheme, materialRamp.alphaMidFraction)
-+    val effect = if (backdrop == null) {
-+        Modifier.background(containerColor)
-     } else {
--        null
--    }
--    if (recordTo != null && preferFastAnimatingFloatingSurfaces && blurEnabled && !fastGlass && backdrop != null && brush != null) {
--        // On Skiko, LayerBackdrop replays its recorded SkPicture for every downstream glass
--        // sampler. Recording progressiveTextureBlur into recordTo would re-run the multi-level
--        // progressive Gaussian blur once per sibling glass control on every frame. Draw the
--        // progressive blur directly to screen and record only the lightweight gradient veil into
--        // recordTo so sibling glass controls get the exact veil tint without recursive blur or
--        // double-painting the veil.
--        Box(modifier = modifier.fillMaxSize()) {
--            Box(
--                modifier = Modifier
--                    .fillMaxSize()
--                    .drawWithContent {
--                        if (scrollFraction() > 0.001f) {
--                            drawContent()
--                        }
--                    }
--                    .graphicsLayer {
--                        alpha = scrollFraction().coerceIn(0f, 1f)
--                        compositingStrategy = CompositingStrategy.Auto
--                    }
--                    .progressiveTextureBlur(
--                        backdrop = backdrop,
--                        shape = RectangleShape,
--                        blurRadius = with(density) {
--                            appBarEngineBlurRadiusPx(AppBarGlassDefaults.GradientBlurRadiusPx).toDp().value
--                        },
--                        gradient = ProgressiveBlur.Top.copy(
--                            startFraction = materialRamp.blurStartFraction.coerceIn(0f, 0.95f),
--                            endFraction = 1f,
--                            curve = materialRamp.blurCurve,
--                        ),
--                        colors = BlurDefaults.blurColors(),
-+        val brush = appBarBlurOverlayBrush(gradientColor, isDarkTheme, materialRamp.alphaMidFraction)
-+        if (fastGlass) {
-+            Modifier.background(brush)
-+        } else {
-+            remember(backdrop, brush, density, materialRamp) {
-+                Modifier.progressiveTextureBlur(
-+                    backdrop = backdrop,
-+                    shape = RectangleShape,
-+                    // `AppBarBlurParams.startBlurRadius` is an HWUI radius; the engine derives its sigma
-+                    // as 0.45 x the radius it is given, so the platform's value is converted first.
-+                    blurRadius = with(density) {
-+                        appBarEngineBlurRadiusPx(AppBarGlassDefaults.GradientBlurRadiusPx).toDp().value
-+                    },
-+                    gradient = ProgressiveBlur.Top.copy(
-+                        startFraction = materialRamp.blurStartFraction.coerceIn(0f, 0.95f),
-+                        endFraction = 1f,
-+                        curve = materialRamp.blurCurve,
-                     ),
--            )
--            Box(
--                modifier = Modifier
--                    .fillMaxSize()
--                    .layerBackdrop(recordTo)
--                    .drawWithContent {
--                        if (scrollFraction() > 0.001f) {
--                            drawContent()
--                        }
--                    }
--                    .graphicsLayer {
--                        alpha = scrollFraction().coerceIn(0f, 1f)
--                        compositingStrategy = CompositingStrategy.Auto
--                    }
--                    .background(brush),
--            )
-+                ).background(brush)
-+            }
+-    if (recordTo != null && blurEnabled && !fastGlass && backdrop != null && brush != null) {
++    val brush = if (backdrop != null) {
++        appBarBlurOverlayBrush(gradientColor, isDarkTheme, materialRamp.alphaMidFraction)
++    } else {
++        null
++    }
++    if (recordTo != null && backdrop != null && brush != null) {
+         // LayerBackdrop samplers (both on Skiko, which replays SkPicture, and on Android HWUI,
+         // where nested RenderEffect layers inside a recorded RenderNode force re-evaluation and
+         // extra scratch RenderTargets per consumer) must never replay progressiveTextureBlur.
+@@ -833,21 +799,10 @@ internal fun AppBarMaterial(
          }
--        return
+         return
      }
--    val effect =
+-    if (native != null && !fastGlass) {
+-        native.Material(
+-            containerColor = gradientColor,
+-            dark = isDarkTheme,
+-            alpha = scrollFraction,
+-            modifier = modifier.fillMaxSize(),
+-            alphaMidFraction = materialRamp.alphaMidFraction,
+-            paintRamp = true,
+-        )
+-        return
+-    }
+     val effect =
 -        if (!blurEnabled) {
--            Modifier.background(containerColor)
++        if (backdrop == null) {
+             Modifier.background(containerColor)
 -        } else if (backdrop == null || fastGlass) {
--            Modifier.background(requireNotNull(brush))
--        } else {
--            Modifier.progressiveTextureBlur(
--                backdrop = backdrop,
--                shape = RectangleShape,
--                // `AppBarBlurParams.startBlurRadius` is an HWUI radius; the engine derives its sigma
--                // as 0.45 x the radius it is given, so the platform's value is converted first.
--                blurRadius = with(density) {
--                    appBarEngineBlurRadiusPx(AppBarGlassDefaults.GradientBlurRadiusPx).toDp().value
--                },
--                gradient = ProgressiveBlur.Top.copy(
--                    startFraction = materialRamp.blurStartFraction.coerceIn(0f, 0.95f),
--                    endFraction = 1f,
--                    curve = materialRamp.blurCurve,
--                ),
--                colors = BlurDefaults.blurColors(),
--            ).background(requireNotNull(brush))
--        }
-     Box(
-         modifier = modifier
-             .fillMaxSize()
++        } else if (fastGlass) {
+             Modifier.background(requireNotNull(brush))
+         } else {
+             Modifier.progressiveTextureBlur(
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomBarBackdropRenderer.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomBarBackdropRenderer.kt
 index a0badb9..45f59a0 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomBarBackdropRenderer.kt
@@ -624,7 +605,7 @@ index a0badb9..45f59a0 100644
  /**
   * One silhouette the platform material paints inside a melt-ball chain, in host pixels.
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingAccessoryNavigationBar.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingAccessoryNavigationBar.kt
-index 509ceee..d992b17 100644
+index 8b8a374..d2a1e80 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingAccessoryNavigationBar.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingAccessoryNavigationBar.kt
 @@ -82,7 +82,7 @@ import io.github.suqi8.coui.kmp.utils.COUIResponsiveUtils
@@ -637,10 +618,10 @@ index 509ceee..d992b17 100644
   *
   * @param modifier The modifier to be applied to the bar.
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
-index e49e592..99e2da2 100644
+index a628e08..241e759 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/basic/BottomFloatingNavigationBar.kt
-@@ -163,7 +163,7 @@ import kotlin.math.roundToInt
+@@ -175,7 +175,7 @@ import kotlin.math.roundToInt
   * band, the outline caustic shadow (or the `level3b` spot shadow) casts the lift, and
   * `setMetaBallChain` melts the expansion view into the capsule. Every other platform, and any
   * device missing one of those APIs, falls back to the [MetaBallSurface] renderer above.
@@ -663,29 +644,28 @@ index d780114..2a5c892 100644
      // as the shape bounds, otherwise its interop parent can truncate the native lower light.
      val outset = 32.dp
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/CascadingListPopupLayout.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/CascadingListPopupLayout.kt
-index 2ecdf06..7c6438f 100644
+index 7e02377..dd3527b 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/CascadingListPopupLayout.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/CascadingListPopupLayout.kt
-@@ -226,12 +226,6 @@ private class PopupShift {
+@@ -225,12 +225,6 @@ private class PopupShift {
  /**
   * Internal shared layout for cascading list popups. Cascading depth is limited to 2.
   *
 - * ColorOS system apps — the Gallery among them — lay their popups out with the panel's *physical*
 - * density, so a display-size override only changes third-party apps. Rendering this popup at the
 - * app density would make every row, font and padding about 10% larger than the popup it mimics on a
-- * phone whose density was raised above the panel's. [popupPhysicalDensity] restores the native
+- * phone whose density was raised above the panel's. [rememberPopupDensity] restores the native
 - * geometry; on a device without an override it is the identity.
 - *
   * [popupHost] receives the mounted state, a `passTouches` probe and the content. `passTouches` turns
   * true the moment the close starts: the panel keeps shrinking into its anchor, but a host that blocks
   * touches outside the panel has to stop doing so right away, so the page beneath can already be
-@@ -253,60 +247,6 @@ internal fun CascadingListPopupLayout(
+@@ -252,44 +246,6 @@ internal fun CascadingListPopupLayout(
      minWidth: Dp = ListPopupDefaults.MinWidth,
      collapseOnSelection: Boolean = true,
      enableGlass: Boolean = false,
 -) {
--    val density = LocalDensity.current
--    val popupDensity = remember(density) { popupPhysicalDensity(density) }
+-    val popupDensity = rememberPopupDensity()
 -    CompositionLocalProvider(LocalDensity provides popupDensity) {
 -        CascadingListPopupLayoutImpl(
 -            show = show,
@@ -704,21 +684,6 @@ index 2ecdf06..7c6438f 100644
 -            enableGlass = enableGlass,
 -        )
 -    }
--}
--
--/**
-- * `ro.sf.lcd_density` — the panel's density, which ColorOS system apps use for their popups while
-- * third-party apps follow the display-size override. Falls back to [base] when the property is
-- * missing or implausible.
-- */
--internal fun popupPhysicalDensity(base: Density): Density {
--    val physicalDpi = platformPhysicalDensityDpi() ?: return base
--    val currentDpi = (base.density * 160f).roundToInt()
--    if (physicalDpi <= 0 || currentDpi <= 0 || physicalDpi == currentDpi) return base
--    val ratio = physicalDpi.toFloat() / currentDpi
--    // A broken property must not make the menu unusable.
--    if (ratio < 0.75f || ratio > 1.25f) return base
--    return Density(base.density * ratio, base.fontScale)
 -}
 -
 -@Composable
@@ -742,52 +707,80 @@ index 2ecdf06..7c6438f 100644
      val enterFraction = remember { Animatable(0f) }
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/PhysicalDensity.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/PhysicalDensity.kt
 deleted file mode 100644
-index 4f77bb1..0000000
+index 45591c9..0000000
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/layout/PhysicalDensity.kt
 +++ /dev/null
-@@ -1,9 +0,0 @@
+@@ -1,37 +0,0 @@
 -// Copyright 2026, compose-coui-ui contributors
 -// SPDX-License-Identifier: Apache-2.0
 -package io.github.suqi8.coui.kmp.layout
+-
+-import androidx.compose.runtime.Composable
+-import androidx.compose.ui.unit.Density
+-import kotlin.math.roundToInt
 -
 -/**
 - * The panel's density in dpi, as ColorOS system apps see it, or `null` on a platform that has no
 - * display-size override to look past.
 - */
 -internal expect fun platformPhysicalDensityDpi(): Int?
+-
+-/**
+- * The density popups lay out with. On ColorOS phones on the default display this clamps the
+- * ambient density down to the Gallery's pinned density while preserving `fontScale`; everywhere
+- * else it returns `LocalDensity.current`.
+- */
+-@Composable
+-internal expect fun rememberPopupDensity(): Density
+-
+-internal fun resolvePopupDensity(
+-    base: Density,
+-    galleryDpi: Int?,
+-    smallestWidthDp: Float,
+-    isDefaultDisplay: Boolean,
+-    isOplusPlatform: Boolean,
+-): Density {
+-    if (!isOplusPlatform || !isDefaultDisplay || smallestWidthDp >= 600f) return base
+-    val targetDpi = galleryDpi ?: return base
+-    val currentDpi = (base.density * 160f).roundToInt()
+-    if (targetDpi <= 0 || currentDpi <= 0 || targetDpi >= currentDpi) return base
+-    val ratio = targetDpi.toFloat() / currentDpi
+-    if (ratio < 0.75f || ratio > 1.25f) return base
+-    return Density(base.density * ratio, base.fontScale)
+-}
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/overlay/OverlayListPopup.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/overlay/OverlayListPopup.kt
-index bf68712..782a232 100644
+index be53b59..2023330 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/overlay/OverlayListPopup.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/overlay/OverlayListPopup.kt
-@@ -18,7 +18,6 @@ import io.github.suqi8.coui.kmp.basic.PreciseClickState
+@@ -19,7 +19,6 @@ import io.github.suqi8.coui.kmp.basic.PreciseClickState
  import io.github.suqi8.coui.kmp.blur.Backdrop
  import io.github.suqi8.coui.kmp.blur.LocalBackdrop
  import io.github.suqi8.coui.kmp.layout.ListPopupLayout
--import io.github.suqi8.coui.kmp.layout.popupPhysicalDensity
+-import io.github.suqi8.coui.kmp.layout.rememberPopupDensity
  import io.github.suqi8.coui.kmp.utils.COUIPopupUtils.Companion.PopupLayout
  
  /**
-@@ -64,10 +63,8 @@ fun OverlayListPopup(
-     // Publishing it unconditionally made every menu opened from a page sample that page's wallpaper
+@@ -66,9 +65,8 @@ fun OverlayListPopup(
      // layer instead, and a white page frosted into the wallpaper's cyan and yellow.
+     val overlayPopupBackdrop = LocalOverlayPopupBackdrop.current
      val backdrop = LocalBackdrop.current
 -    // Same reason for the density: ColorOS menus render at the panel's density, not the display-size
 -    // override a third-party app follows, so the popup must re-provide it where it actually composes.
+-    val popupDensity = rememberPopupDensity()
 +    // Keep the caller density when the popup is composed in a different host.
-     val density = LocalDensity.current
--    val popupDensity = remember(density) { popupPhysicalDensity(density) }
++    val density = LocalDensity.current
      ListPopupLayout(
          show = show,
          popupHost = { visible, passTouches, hostContent ->
-@@ -82,7 +79,7 @@ fun OverlayListPopup(
+@@ -83,7 +81,7 @@ fun OverlayListPopup(
                  renderInRootScaffold = renderInRootScaffold,
                  passTouches = passTouches,
              ) {
 -                CompositionLocalProvider(LocalDensity provides popupDensity) {
 +                CompositionLocalProvider(LocalDensity provides density) {
-                     PopupBackdrop(hostBackdrop = backdrop) {
-                         hostContent()
-                     }
+                     PopupBackdrop(
+                         hostBackdrop = backdrop,
+                         overlayBackdrop = overlayPopupBackdrop,
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiPickerFeedback.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiPickerFeedback.kt
 index 9b9edb6..488db43 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/CouiPickerFeedback.kt
@@ -815,10 +808,10 @@ index 9b9edb6..488db43 100644
  @Composable
  expect fun rememberCouiPickerClick(): () -> Unit
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/GalleryDensity.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/GalleryDensity.kt
-index 45ef79e..c43e9af 100644
+index 1b95324..389e69f 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/GalleryDensity.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/utils/GalleryDensity.kt
-@@ -41,25 +41,9 @@ object GalleryDensityDefaults {
+@@ -72,25 +72,9 @@ object GalleryDensityDefaults {
  }
  
  /**
@@ -847,7 +840,7 @@ index 45ef79e..c43e9af 100644
   */
  @Composable
  fun rememberGalleryDensity(): Density {
-@@ -75,8 +59,7 @@ fun rememberGalleryDensity(): Density {
+@@ -106,8 +90,7 @@ fun rememberGalleryDensity(): Density {
  }
  
  /**
@@ -858,62 +851,36 @@ index 45ef79e..c43e9af 100644
  @Composable
  internal expect fun platformGalleryDensityDpi(): Int?
 diff --git a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowListPopup.kt b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowListPopup.kt
-index 289f240..b75e444 100644
+index c180611..97d15a4 100644
 --- a/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowListPopup.kt
 +++ b/coui-ui/src/commonMain/kotlin/io/github/suqi8/coui/kmp/window/WindowListPopup.kt
-@@ -4,7 +4,6 @@ package io.github.suqi8.coui.kmp.window
- 
- import androidx.compose.runtime.Composable
- import androidx.compose.runtime.CompositionLocalProvider
--import androidx.compose.runtime.remember
- import androidx.compose.runtime.rememberUpdatedState
- import androidx.compose.ui.Modifier
- import androidx.compose.ui.graphics.ImageBitmap
-@@ -17,7 +16,6 @@ import io.github.suqi8.coui.kmp.basic.ListPopupDefaults
+@@ -16,7 +16,6 @@ import io.github.suqi8.coui.kmp.basic.ListPopupDefaults
  import io.github.suqi8.coui.kmp.basic.PopupPositionProvider
  import io.github.suqi8.coui.kmp.basic.PreciseClickState
  import io.github.suqi8.coui.kmp.layout.ListPopupLayout
--import io.github.suqi8.coui.kmp.layout.popupPhysicalDensity
+-import io.github.suqi8.coui.kmp.layout.rememberPopupDensity
  import io.github.suqi8.coui.kmp.theme.LocalDismissState
  import io.github.suqi8.coui.kmp.utils.DialogTouchPassThrough
  import io.github.suqi8.coui.kmp.utils.ProvideHostWindowBackdrop
-@@ -64,11 +62,8 @@ fun WindowListPopup(
+@@ -63,10 +62,8 @@ fun WindowListPopup(
      content: @Composable () -> Unit,
  ) {
      val currentOnDismissRequest = rememberUpdatedState(onDismissRequest)
 -    // A dialog window is a separate composition, so the panel density the popup has to render at
 -    // must be re-provided here as well; otherwise a display-size override leaves this popup at the
 -    // scaled-up density while the overlay and cascading popups render at the panel's.
+-    val popupDensity = rememberPopupDensity()
 +    // Keep the caller density when the popup is composed in a different host.
-     val density = LocalDensity.current
--    val popupDensity = remember(density) { popupPhysicalDensity(density) }
++    val density = LocalDensity.current
      val useHostBackdrop = staticBackdrop == null
  
      ListPopupLayout(
-@@ -88,12 +83,14 @@ fun WindowListPopup(
+@@ -86,7 +83,7 @@ fun WindowListPopup(
                      RemovePlatformDialogDefaultEffects()
                      DialogTouchPassThrough(passTouches)
                      WindowNavigationEventScope {
--                        if (useHostBackdrop) {
--                            ProvideHostWindowBackdrop(hostBackdrop.value) {
+-                        CompositionLocalProvider(LocalDensity provides popupDensity) {
 +                        CompositionLocalProvider(LocalDensity provides density) {
-+                            if (useHostBackdrop) {
-+                                ProvideHostWindowBackdrop(hostBackdrop.value) {
-+                                    hostContent()
-+                                }
-+                            } else {
-                                 hostContent()
-                             }
--                        } else {
--                            hostContent()
-                         }
-                     }
-                 }
-@@ -116,7 +113,6 @@ fun WindowListPopup(
-                 LocalDismissState provides {
-                     currentOnDismissRequest.value?.invoke()
-                 },
--                LocalDensity provides popupDensity,
-             ) {
-                 content()
-             }
+                             if (useHostBackdrop) {
+                                 ProvideHostWindowBackdrop(hostBackdrop.value) {
+                                     hostContent()

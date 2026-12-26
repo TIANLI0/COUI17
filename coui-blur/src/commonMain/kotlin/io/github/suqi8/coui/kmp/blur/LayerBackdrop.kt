@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -45,12 +46,19 @@ private val DefaultOnDraw: ContentDrawScope.() -> Unit = { drawContent() }
 @Composable
 fun rememberLayerBackdrop(
     graphicsLayer: GraphicsLayer = rememberGraphicsLayer(),
+    backgroundColor: Color = Color.Unspecified,
     onDraw: ContentDrawScope.() -> Unit = DefaultOnDraw,
 ): LayerBackdrop {
     val currentOnDraw by rememberUpdatedState(onDraw)
+    val currentBackgroundColor by rememberUpdatedState(backgroundColor)
     val isDefault = onDraw === DefaultOnDraw
     val backdrop = remember(graphicsLayer) {
-        LayerBackdrop(graphicsLayer, usesDefaultOnDraw = isDefault) { currentOnDraw() }
+        LayerBackdrop(
+            graphicsLayer,
+            usesDefaultOnDraw = isDefault,
+            onDraw = { currentOnDraw() },
+            backgroundColor = { currentBackgroundColor },
+        )
     }
     SideEffect {
         backdrop.usesDefaultOnDraw = isDefault
@@ -75,12 +83,20 @@ fun rememberLayerBackdrop(
 fun rememberLayerBackdrop(
     upstream: LayerBackdrop,
     graphicsLayer: GraphicsLayer = rememberGraphicsLayer(),
+    backgroundColor: Color = Color.Unspecified,
     onDraw: ContentDrawScope.() -> Unit = DefaultOnDraw,
 ): LayerBackdrop {
     val currentOnDraw by rememberUpdatedState(onDraw)
+    val currentBackgroundColor by rememberUpdatedState(backgroundColor)
     val isDefault = onDraw === DefaultOnDraw
     val backdrop = remember(graphicsLayer) {
-        LayerBackdrop(graphicsLayer, upstream = upstream, usesDefaultOnDraw = isDefault) { currentOnDraw() }
+        LayerBackdrop(
+            graphicsLayer,
+            upstream = upstream,
+            usesDefaultOnDraw = isDefault,
+            onDraw = { currentOnDraw() },
+            backgroundColor = { currentBackgroundColor },
+        )
     }
     SideEffect {
         backdrop.usesDefaultOnDraw = isDefault
@@ -116,6 +132,7 @@ class LayerBackdrop internal constructor(
     private var upstream: LayerBackdrop? = null,
     internal var usesDefaultOnDraw: Boolean = false,
     internal val onDraw: ContentDrawScope.() -> Unit,
+    internal val backgroundColor: () -> Color = { Color.Unspecified },
 ) : Backdrop {
 
     companion object {

@@ -59,7 +59,8 @@ fun OverlayCascadingListPopup(
     collapseOnSelection: Boolean = true,
     enableGlass: Boolean = true,
 ) {
-    // Fallback only; see [PopupBackdrop]. The host's screen backdrop is the right source.
+    // Fallback only; see [PopupBackdrop]. An enclosing overlay layer wins over the host screen backdrop.
+    val overlayPopupBackdrop = LocalOverlayPopupBackdrop.current
     val backdrop = LocalBackdrop.current
     CascadingListPopupLayout(
         show = show,
@@ -75,7 +76,10 @@ fun OverlayCascadingListPopup(
                 renderInRootScaffold = renderInRootScaffold,
                 passTouches = passTouches,
             ) {
-                PopupBackdrop(hostBackdrop = backdrop) {
+                PopupBackdrop(
+                    hostBackdrop = backdrop,
+                    overlayBackdrop = overlayPopupBackdrop,
+                ) {
                     hostContent()
                 }
             }
