@@ -14,6 +14,8 @@ import io.github.suqi8.coui.kmp.shader.asAndroidRuntimeShader
 
 internal actual val useUnifiedBlurShader: Boolean = false
 
+internal actual fun progressiveStackDownScaleExp(sigma0: Float, sigma1: Float): Int = downScaleExpFor(maxOf(sigma1 * sigma1, sigma0 * sigma0 * 0.35f))
+
 /** Only reachable when [io.github.suqi8.coui.kmp.shader.isRenderEffectSupported] holds. */
 @RequiresApi(Build.VERSION_CODES.S)
 internal actual fun RenderEffect?.chain(other: RenderEffect): RenderEffect = if (this != null) {

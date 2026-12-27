@@ -15,6 +15,15 @@ import io.github.suqi8.coui.kmp.blur.RuntimeShader
 internal expect val useUnifiedBlurShader: Boolean
 
 /**
+ * Chooses the downscale exponent (`downScale = 1 shl exp`) for the progressive composite level
+ * stack. Skiko downscales the heavier levels internally inside [progressiveStackEffect], so it
+ * only needs `sigma1` to pick the base pyramid; Android evaluates every level in the stack DAG on
+ * the downscaled layer itself, so larger `sigma0` radii step to a coarser pyramid while keeping
+ * box-compensated variance exact and letting the sharp overlay bridge the box floor seamlessly.
+ */
+internal expect fun progressiveStackDownScaleExp(sigma0: Float, sigma1: Float): Int
+
+/**
  * Chains [other] after this [RenderEffect]. If this is null, returns [other] directly.
  */
 internal expect fun RenderEffect?.chain(other: RenderEffect): RenderEffect

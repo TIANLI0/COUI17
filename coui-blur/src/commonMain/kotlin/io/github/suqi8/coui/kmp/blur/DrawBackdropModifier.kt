@@ -59,7 +59,6 @@ import io.github.suqi8.coui.kmp.blur.internal.progressiveSharpBandBounds
 import io.github.suqi8.coui.kmp.blur.internal.progressiveSharpLoopRadius
 import io.github.suqi8.coui.kmp.blur.internal.recordLayer
 import io.github.suqi8.coui.kmp.blur.internal.runtimeShaderEffect
-import io.github.suqi8.coui.kmp.blur.internal.useUnifiedBlurShader
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -185,6 +184,7 @@ private class DrawBackdropElement(
 
     override fun update(node: DrawBackdropNode) {
         val wasActive = node.isEffectivelyEnabled
+        val wasNeedsOffscreen = node.needsOffscreenLayer
         val gradientCleared = node.progressiveGradient != null && progressiveGradient == null
         node.backdrop = backdrop
         node.updateShape(shape)
@@ -200,6 +200,9 @@ private class DrawBackdropElement(
         node.enabled = enabled
         if (gradientCleared) {
             node.releaseCompositeResources()
+        }
+        if (wasNeedsOffscreen != node.needsOffscreenLayer) {
+            node.invalidateMeasurement()
         }
         node.observeNodeState(notifyLayoutAndDraw = true, wasActive = wasActive)
     }
@@ -411,10 +414,17 @@ private class DrawBackdropNode(
     /** Smoothstep weight of the higher (secondary) level while [blending]. */
     private var blendFactor: Float by mutableFloatStateOf(0f)
 
+    internal val needsOffscreenLayer: Boolean
+        get() = contentBlendMode != BlendMode.SrcOver || highlight != null
+
     private val layoutLayerBlock: GraphicsLayerScope.() -> Unit = {
         clip = true
         shape = shapeProvider.shape
-        compositingStrategy = CompositingStrategy.Offscreen
+        compositingStrategy = if (needsOffscreenLayer) {
+            CompositingStrategy.Offscreen
+        } else {
+            CompositingStrategy.Auto
+        }
     }
 
     private var layoutCoordinates: LayoutCoordinates? by mutableStateOf(null, neverEqualPolicy())
@@ -1114,7 +1124,7 @@ private class DrawBackdropNode(
             effectScope.cachedNoiseChainResult = effectScope.renderEffect
             return false
         }
-        if (useUnifiedBlurShader && noiseCoeff <= NOISE_GRAIN_THRESHOLD) {
+        if (noiseCoeff <= NOISE_GRAIN_THRESHOLD) {
             val ditherCoeff = minOf(noiseCoeff * 2f, STACK_DITHER_MAX)
             effectScope.renderEffect = effectScope.renderEffect.chain(obtainStackDitherEffect(ditherCoeff))
             return true

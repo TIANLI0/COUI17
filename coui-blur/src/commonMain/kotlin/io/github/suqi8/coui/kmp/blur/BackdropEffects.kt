@@ -19,6 +19,7 @@ import io.github.suqi8.coui.kmp.blur.internal.computeDownScaleBlend
 import io.github.suqi8.coui.kmp.blur.internal.createBlurEffect
 import io.github.suqi8.coui.kmp.blur.internal.createProgressiveBlurEffect
 import io.github.suqi8.coui.kmp.blur.internal.downScaleExpFor
+import io.github.suqi8.coui.kmp.blur.internal.progressiveStackDownScaleExp
 import io.github.suqi8.coui.kmp.blur.internal.runtimeShaderEffect as createRuntimeShaderEffect
 
 /** Maximum number of blend layers supported by [blendColors]. Extra entries are dropped. */
@@ -140,8 +141,9 @@ fun BackdropEffectScope.progressiveBlur(
         // the pyramid's implied box variance at common radii (box compensation keeps its total
         // variance exact), while every stack pass runs on 1/sf² pixels. The sharp end never rides
         // this layer, so it doesn't constrain sf.
-        val sigma1 = maxOf(rX, rY) * BLUR_RADIUS_TO_SIGMA * PROGRESSIVE_LEVEL_FRACTION_1
-        val exp = downScaleExpFor(sigma1 * sigma1)
+        val sigma0 = maxOf(rX, rY) * BLUR_RADIUS_TO_SIGMA
+        val sigma1 = sigma0 * PROGRESSIVE_LEVEL_FRACTION_1
+        val exp = progressiveStackDownScaleExp(sigma0, sigma1)
         val sf = 1 shl exp
         val kernelPadding = (BLUR_KERNEL_REACH * sf).toFloat()
         if (kernelPadding > padding) {
